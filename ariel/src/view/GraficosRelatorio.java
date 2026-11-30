@@ -32,13 +32,15 @@ import java.util.Map;
 final class GraficosRelatorio {
 
     private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+    // Roxo, de propósito: os gráficos precisam se destacar do rosa do resto do sistema,
+    // não se camuflar nele (ver Tema.java 3.8).
     private static final Color[] PALETA = {
-            Tema.PRIMARIA,          // rosa principal
-            Tema.LOCADO,            // rosa médio
-            Tema.DEVOLVIDO,         // vinho
-            Tema.ORCAMENTO,         // rosa claro
-            Tema.PRIMARIA_PRESS,    // vinho escuro
-            Tema.BORDA_CAMPO        // rosa suave
+            Tema.GRAFICO_1,
+            Tema.GRAFICO_2,
+            Tema.GRAFICO_3,
+            Tema.GRAFICO_4,
+            Tema.GRAFICO_5,
+            Tema.GRAFICO_6
     };
 
     private GraficosRelatorio() {}
@@ -261,7 +263,7 @@ final class GraficosRelatorio {
             plot.setShadowPaint(null);
             plot.setLabelFont(Tema.fonte(Font.PLAIN, 12));
             plot.setLabelPaint(Tema.TEXTO);
-            plot.setLabelBackgroundPaint(Tema.ROSA_CLARO);
+            plot.setLabelBackgroundPaint(Tema.GRAFICO_6);
             plot.setLabelOutlinePaint(Tema.BORDA_SECAO);
             plot.setLabelShadowPaint(null);
             int idx = 0;

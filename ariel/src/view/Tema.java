@@ -55,6 +55,16 @@ final class Tema {
     // ----- sombra única do sistema (3.7): só nos cartões de reserva -----
     static final Color SOMBRA       = new Color(166, 30, 77, 15);
 
+    // ----- paleta dos gráficos de Relatórios (3.8): roxo, de propósito DIFERENTE do rosa do
+    // resto do sistema — marca visualmente que a tela de Relatórios é "modo análise", e evita
+    // que as séries dos gráficos se confundam com o rosa dos cartões/botões ao redor delas -----
+    static final Color GRAFICO_1 = new Color(0x6D28D9);   // roxo principal (série 1 / maior fatia)
+    static final Color GRAFICO_2 = new Color(0x9333EA);   // roxo médio
+    static final Color GRAFICO_3 = new Color(0xA78BFA);   // lilás
+    static final Color GRAFICO_4 = new Color(0x4C1D95);   // roxo escuro (contraste em linhas/texto)
+    static final Color GRAFICO_5 = new Color(0xC4B5FD);   // lilás claro
+    static final Color GRAFICO_6 = new Color(0xDDD6FE);   // lilás bem claro (fundo de rótulo, fatias extras)
+
     // ----- nomes de função usados pelas telas (apontam para as cores acima) -----
     static final Color PRIMARIA_CLARA = BORDA_CAMPO;            // borda em hover
     static final Color MENU        = SUPERFICIE;                // menu lateral e barra de título

@@ -5,28 +5,20 @@ import model.*;
 import java.sql.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Implementação MySQL de LocacaoDAO, contra Orçamento/Locação/Pagamento do Ariel_corrigido_fks.sql
- * + as colunas de dao/sql/Ariel_alteracoes_dao.sql.
+ * Implementação MySQL de LocacaoDAO, contra Orçamento/Locação/Pagamento/Produto_has_Orçamento/
+ * Pacote_has_Orçamento/Orçamento_has_Serviço do Ariel_corrigido_fks.sql + dao/sql/Ariel_alteracoes_dao.sql.
  *
  * Duas coisas que o schema obriga e o Java não separa:
  *  1) `Locação.Orçamento_idOrçamento` é NOT NULL: toda locação precisa de uma linha em `Orçamento`
  *     por trás, mesmo que na Locacao.java "orçamento" e "locação" sejam o MESMO objeto (o que muda
- *     é só a etapa). Este DAO mantém as duas linhas em sincronia a cada salvar().
+ *     é só a etapa). Este DAO mantém as duas linhas e os itens/serviços vinculados em sincronia a cada salvar().
  *  2) Usuario_idUsuario: mesmo caso do ClienteDAOJdbc/CatalogoDAOJdbc — vem do usuário logado,
  *     passado no construtor, porque Locacao.java não guarda essa informação.
- *
- * NÃO coberto ainda (sem tabela adequada no schema atual — ver Ariel_alteracoes_dao.sql e o chat
- * onde isso foi explicado):
- *  - itens da locação (Locacao.itens — quais produtos/pacotes e quantidades): não existe
- *    "Locação_has_Produto" no schema, só "Produto_has_Orçamento" (sem quantidade nem desconto).
- *  - serviços contratados (Locacao.servicos): "Orçamento_has_Serviço" existe mas não guarda o
- *    valor contratado (pode ser diferente do valor de catálogo) — persistir ali perderia esse dado.
- *  - documentos (Documento, BLOB), ocorrências (Ocorrencia), pessoas autorizadas por locação,
- *    e o controle de devolução parcial (resolvidos / devolucoesParciais).
- * Continuam funcionando normalmente em memória; só não vão (ainda) para o MySQL.
  */
 public class LocacaoDAOJdbc implements LocacaoDAO {
 
@@ -45,7 +37,7 @@ public class LocacaoDAOJdbc implements LocacaoDAO {
     }
 
     @Override public List<Locacao> listar() {
-        String sql = "SELECT l.idLocação, l.valorFinal, l.observações, l.dataEvento, l.pessoaAutorizada, "
+        String sql = "SELECT l.idLocação, l.Orçamento_idOrçamento, l.valorFinal, l.observações, l.dataEvento, l.pessoaAutorizada, "
                 + "l.Cliente_idCliente, l.etapa, l.validade, l.retirada, l.devolucao, l.devolvidoEm, "
                 + "l.arquivada, l.ocultaNoPainel, l.retiradoPor, l.devolvidoPor, l.emissao, l.modalidade, "
                 + "l.motivoArquivo, l.autorizadoInadimplentePor, l.contratoPendente "
@@ -64,11 +56,13 @@ public class LocacaoDAOJdbc implements LocacaoDAO {
 
     private Locacao mapear(Connection con, ResultSet rs) throws SQLException {
         int idCliente = rs.getInt("Cliente_idCliente");
+        int idOrcamento = rs.getInt("Orçamento_idOrçamento");
         Cliente cliente = buscarCliente(con, idCliente);
         LocalDate evento = toLocalDate(rs.getDate("dataEvento"));
+        List<Catalogo.Linha> itens = listarItens(con, idOrcamento, idCliente);
         Locacao l = new Locacao(rs.getInt("idLocação"), cliente, Etapa.valueOf(rs.getString("etapa")), evento,
                 toLocalDate(rs.getDate("validade")), toLocalDate(rs.getDate("retirada")),
-                toLocalDate(rs.getDate("devolucao")), toLocalDate(rs.getDate("devolvidoEm")), new ArrayList<>());
+                toLocalDate(rs.getDate("devolucao")), toLocalDate(rs.getDate("devolvidoEm")), itens);
         l.arquivada = rs.getBoolean("arquivada");
         l.ocultaNoPainel = rs.getBoolean("ocultaNoPainel");
         l.retiradoPor = rs.getString("retiradoPor");
@@ -78,8 +72,80 @@ public class LocacaoDAOJdbc implements LocacaoDAO {
         l.motivoArquivo = rs.getString("motivoArquivo");
         l.autorizadoInadimplentePor = rs.getString("autorizadoInadimplentePor");
         l.contratoPendente = rs.getBoolean("contratoPendente");
+        l.servicos.addAll(listarServicos(con, idOrcamento, idCliente));
         l.pagamentos.addAll(listarPagamentos(con, rs.getInt("idLocação"), idCliente));
         return l;
+    }
+
+    private List<Catalogo.Linha> listarItens(Connection con, int idOrcamento, int idCliente) throws SQLException {
+        List<Catalogo.Linha> r = new ArrayList<>();
+        String sqlProd = "SELECT Produto_idProduto, quantidade, desconto FROM Produto_has_Orçamento "
+                + "WHERE Orçamento_idOrçamento = ? AND Orçamento_Cliente_idCliente = ? AND Orçamento_Cliente_Usuario_idUsuario = ?";
+        try (PreparedStatement ps = con.prepareStatement(sqlProd)) {
+            ps.setInt(1, idOrcamento);
+            ps.setInt(2, idCliente);
+            ps.setInt(3, usuarioAtual.idUsuario());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Catalogo.Item item = buscarItemNoCatalogo(Catalogo.Tipo.PRODUTO, rs.getInt("Produto_idProduto"));
+                    if (item != null) {
+                        Catalogo.Linha linha = new Catalogo.Linha(item, Math.max(1, rs.getInt("quantidade")));
+                        linha.desconto = rs.getDouble("desconto");
+                        r.add(linha);
+                    }
+                }
+            }
+        }
+        String sqlPac = "SELECT Pacote_idPacote, quantidade, desconto FROM Pacote_has_Orçamento "
+                + "WHERE Orçamento_idOrçamento = ? AND Orçamento_Cliente_idCliente = ? AND Orçamento_Cliente_Usuario_idUsuario = ?";
+        try (PreparedStatement ps = con.prepareStatement(sqlPac)) {
+            ps.setInt(1, idOrcamento);
+            ps.setInt(2, idCliente);
+            ps.setInt(3, usuarioAtual.idUsuario());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Catalogo.Item item = buscarItemNoCatalogo(Catalogo.Tipo.PACOTE, rs.getInt("Pacote_idPacote"));
+                    if (item != null) {
+                        Catalogo.Linha linha = new Catalogo.Linha(item, Math.max(1, rs.getInt("quantidade")));
+                        linha.desconto = rs.getDouble("desconto");
+                        r.add(linha);
+                    }
+                }
+            }
+        }
+        return r;
+    }
+
+    private static Catalogo.Item buscarItemNoCatalogo(Catalogo.Tipo tipo, int id) {
+        for (Catalogo.Item i : Catalogo.ITENS) {
+            if (i.tipo != tipo) continue;
+            if (tipo == Catalogo.Tipo.PRODUTO && i.idProduto != null && i.idProduto == id) return i;
+            if (tipo == Catalogo.Tipo.PACOTE && i.idPacote != null && i.idPacote == id) return i;
+        }
+        return null;
+    }
+
+    private List<ServicoContratado> listarServicos(Connection con, int idOrcamento, int idCliente) throws SQLException {
+        List<ServicoContratado> r = new ArrayList<>();
+        String sql = "SELECT Serviço_idServiço, valor FROM Orçamento_has_Serviço "
+                + "WHERE Orçamento_idOrçamento = ? AND Orçamento_Cliente_idCliente = ? AND Orçamento_Cliente_Usuario_idUsuario = ?";
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, idOrcamento);
+            ps.setInt(2, idCliente);
+            ps.setInt(3, usuarioAtual.idUsuario());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    int idServ = rs.getInt("Serviço_idServiço");
+                    for (Catalogo.Servico s : Catalogo.SERVICOS) {
+                        if (s.idServico != null && s.idServico == idServ) {
+                            r.add(new ServicoContratado(s, rs.getDouble("valor")));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return r;
     }
 
     private Cliente buscarCliente(Connection con, int idCliente) throws SQLException {
@@ -139,6 +205,8 @@ public class LocacaoDAOJdbc implements LocacaoDAO {
             try {
                 int idOrcamento = salvarOrcamento(con, locacao);
                 salvarLocacao(con, locacao, idOrcamento);
+                salvarItens(con, locacao, idOrcamento);
+                salvarServicos(con, locacao, idOrcamento);
                 salvarPagamentos(con, locacao);
                 con.commit();
             } catch (SQLException | RuntimeException e) {
@@ -219,7 +287,7 @@ public class LocacaoDAOJdbc implements LocacaoDAO {
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
                 try (PreparedStatement ps = con.prepareStatement(sql)) {
                     ps.setInt(1, l.id);
-                    ps.setDouble(2, l.totalProdutos() + l.totalServicos() - l.totalDescontos());
+                    ps.setDouble(2, l.totalItens());
                     ps.setString(3, "");
                     ps.setDate(4, toSqlDate(l.evento));
                     ps.setString(5, l.retiradoPor == null ? "" : l.retiradoPor);
@@ -248,7 +316,7 @@ public class LocacaoDAOJdbc implements LocacaoDAO {
     }
 
     private void preencherLocacao(PreparedStatement ps, Locacao l) throws SQLException {
-        ps.setDouble(1, l.totalProdutos() + l.totalServicos() - l.totalDescontos());
+        ps.setDouble(1, l.totalItens());
         ps.setString(2, "");
         ps.setDate(3, toSqlDate(l.evento));
         ps.setString(4, l.retiradoPor == null ? "" : l.retiradoPor);
@@ -266,6 +334,114 @@ public class LocacaoDAOJdbc implements LocacaoDAO {
         ps.setString(16, l.motivoArquivo);
         ps.setString(17, l.autorizadoInadimplentePor);
         ps.setBoolean(18, l.contratoPendente);
+    }
+
+    /** Substitui os produtos e pacotes vinculados ao orçamento (mesma transação). */
+    private void salvarItens(Connection con, Locacao l, int idOrcamento) throws SQLException {
+        Integer idCliente = l.cliente.idCliente;
+        try (PreparedStatement del = con.prepareStatement(
+                "DELETE FROM Produto_has_Orçamento WHERE Orçamento_idOrçamento=? AND Orçamento_Cliente_idCliente=? AND Orçamento_Cliente_Usuario_idUsuario=?")) {
+            del.setInt(1, idOrcamento);
+            del.setInt(2, idCliente);
+            del.setInt(3, usuarioAtual.idUsuario());
+            del.executeUpdate();
+        }
+        try (PreparedStatement del = con.prepareStatement(
+                "DELETE FROM Pacote_has_Orçamento WHERE Orçamento_idOrçamento=? AND Orçamento_Cliente_idCliente=? AND Orçamento_Cliente_Usuario_idUsuario=?")) {
+            del.setInt(1, idOrcamento);
+            del.setInt(2, idCliente);
+            del.setInt(3, usuarioAtual.idUsuario());
+            del.executeUpdate();
+        }
+        Map<Integer, Catalogo.Linha> produtos = new LinkedHashMap<>();
+        Map<Integer, Catalogo.Linha> pacotes = new LinkedHashMap<>();
+        for (Catalogo.Linha linha : l.itens) {
+            if (linha == null || linha.item == null || linha.qtd <= 0) continue;
+            if (linha.item.tipo == Catalogo.Tipo.PRODUTO && linha.item.idProduto != null) {
+                Catalogo.Linha prev = produtos.get(linha.item.idProduto);
+                if (prev == null) {
+                    Catalogo.Linha copia = new Catalogo.Linha(linha.item, linha.qtd);
+                    copia.desconto = linha.desconto;
+                    produtos.put(linha.item.idProduto, copia);
+                } else {
+                    prev.qtd += linha.qtd;
+                }
+            } else if (linha.item.tipo == Catalogo.Tipo.PACOTE && linha.item.idPacote != null) {
+                Catalogo.Linha prev = pacotes.get(linha.item.idPacote);
+                if (prev == null) {
+                    Catalogo.Linha copia = new Catalogo.Linha(linha.item, linha.qtd);
+                    copia.desconto = linha.desconto;
+                    pacotes.put(linha.item.idPacote, copia);
+                } else {
+                    prev.qtd += linha.qtd;
+                }
+            }
+        }
+        String insProd = "INSERT INTO Produto_has_Orçamento (Produto_idProduto, Produto_Usuario_idUsuario, "
+                + "Produto_Categoria_idCategoria, Produto_Categoria_Usuario_idUsuario, "
+                + "Orçamento_idOrçamento, Orçamento_Cliente_idCliente, Orçamento_Cliente_Usuario_idUsuario, "
+                + "quantidade, desconto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement ps = con.prepareStatement(insProd)) {
+            for (Catalogo.Linha linha : produtos.values()) {
+                int idCat = linha.item.categoria != null && linha.item.categoria.idCategoria != null
+                        ? linha.item.categoria.idCategoria : 0;
+                ps.setInt(1, linha.item.idProduto);
+                ps.setInt(2, usuarioAtual.idUsuario());
+                ps.setInt(3, idCat);
+                ps.setInt(4, usuarioAtual.idUsuario());
+                ps.setInt(5, idOrcamento);
+                ps.setInt(6, idCliente);
+                ps.setInt(7, usuarioAtual.idUsuario());
+                ps.setInt(8, linha.qtd);
+                ps.setDouble(9, linha.desconto);
+                ps.executeUpdate();
+            }
+        }
+        String insPac = "INSERT INTO Pacote_has_Orçamento (Pacote_idPacote, Orçamento_idOrçamento, "
+                + "Orçamento_Cliente_idCliente, Orçamento_Cliente_Usuario_idUsuario, quantidade, desconto) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement ps = con.prepareStatement(insPac)) {
+            for (Catalogo.Linha linha : pacotes.values()) {
+                ps.setInt(1, linha.item.idPacote);
+                ps.setInt(2, idOrcamento);
+                ps.setInt(3, idCliente);
+                ps.setInt(4, usuarioAtual.idUsuario());
+                ps.setInt(5, linha.qtd);
+                ps.setDouble(6, linha.desconto);
+                ps.executeUpdate();
+            }
+        }
+    }
+
+    /** Substitui os serviços vinculados ao orçamento (mesma transação). */
+    private void salvarServicos(Connection con, Locacao l, int idOrcamento) throws SQLException {
+        Integer idCliente = l.cliente.idCliente;
+        try (PreparedStatement del = con.prepareStatement(
+                "DELETE FROM Orçamento_has_Serviço WHERE Orçamento_idOrçamento=? AND Orçamento_Cliente_idCliente=? AND Orçamento_Cliente_Usuario_idUsuario=?")) {
+            del.setInt(1, idOrcamento);
+            del.setInt(2, idCliente);
+            del.setInt(3, usuarioAtual.idUsuario());
+            del.executeUpdate();
+        }
+        Map<Integer, Double> porServico = new LinkedHashMap<>();
+        for (ServicoContratado sc : l.servicos) {
+            if (sc == null || sc.servico == null || sc.servico.idServico == null) continue;
+            porServico.merge(sc.servico.idServico, sc.valor, Double::sum);
+        }
+        String ins = "INSERT INTO Orçamento_has_Serviço (Orçamento_idOrçamento, Orçamento_Cliente_idCliente, "
+                + "Orçamento_Cliente_Usuario_idUsuario, Serviço_idServiço, Serviço_Usuario_idUsuario, valor) "
+                + "VALUES (?, ?, ?, ?, ?, ?)";
+        try (PreparedStatement ps = con.prepareStatement(ins)) {
+            for (Map.Entry<Integer, Double> e : porServico.entrySet()) {
+                ps.setInt(1, idOrcamento);
+                ps.setInt(2, idCliente);
+                ps.setInt(3, usuarioAtual.idUsuario());
+                ps.setInt(4, e.getKey());
+                ps.setInt(5, usuarioAtual.idUsuario());
+                ps.setDouble(6, e.getValue());
+                ps.executeUpdate();
+            }
+        }
     }
 
     /** Substitui todos os pagamentos da locação (Pagamento é um record imutável: não tem "update", só recria). */

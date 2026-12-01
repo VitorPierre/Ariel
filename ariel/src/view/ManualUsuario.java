@@ -7,7 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * VIEW: Manual do Usuário integrado à tela de Configurações.
+ * VIEW: Manual do Usuário exibido na tela "Ajuda".
  * Apresenta um índice clicável à esquerda e o guia detalhado em HTML estilizado à direita,
  * explicando como utilizar cada módulo do sistema Ariel · Conto de Fadas.
  */
@@ -69,9 +69,14 @@ final class ManualUsuario extends JPanel {
 
     private void mostrarTopico(String titulo) {
         if (titulo == null) return;
-        String corpo = topicos.getOrDefault(titulo, "");
-        String html = "<html><body style='font-family:Inter,Segoe UI,Sans-Serif; color:#3B1F2B; font-size:13px; line-height:1.5; margin:0; padding:0;'>"
-                + "<h2 style='color:#A61E4D; margin:0 0 10px 0; font-size:18px;'>" + titulo + "</h2>"
+        String corpo = topicos.getOrDefault(titulo, "")
+                .replace("#C2255C", Tema.hex(Tema.PRIMARIA))
+                .replace("#A61E4D", Tema.hex(Tema.PRIMARIA_ESCURA))
+                .replace("#FFF0F5", Tema.hex(Tema.ROSA_CLARO))
+                .replace("#F6DCE5", Tema.hex(Tema.BORDA_SECAO));
+        String html = "<html><body style='font-family:Inter,Segoe UI,Sans-Serif; color:" + Tema.hex(Tema.TEXTO)
+                + "; font-size:13px; line-height:1.5; margin:0; padding:0;'>"
+                + "<h2 style='color:" + Tema.hex(Tema.PRIMARIA_ESCURA) + "; margin:0 0 10px 0; font-size:18px;'>" + titulo + "</h2>"
                 + corpo
                 + "</body></html>";
         leitor.setText(html);
@@ -91,17 +96,18 @@ final class ManualUsuario extends JPanel {
                 + "<h3 style='color:#C2255C; margin-top:14px;'>Atalhos úteis</h3>"
                 + "<ul>"
                 + "<li><b>Ctrl + B</b> (ou botão <b>&laquo; / &raquo;</b> no menu): recolhe ou expande a barra lateral esquerda para ganhar mais espaço na tela.</li>"
+                + "<li><b>Ctrl + Shift + D</b> (ou ícone de <b>lua / sol</b> no topo): alterna entre o modo claro e o modo escuro (a preferência fica salva).</li>"
                 + "<li><b>F11:</b> alterna o modo tela cheia.</li>"
                 + "<li><b>Esc:</b> sai da tela cheia (ou fecha a janela no modo normal).</li>"
                 + "</ul>");
 
         topicos.put("2. Painel principal",
-                "<p>O <b>Painel principal</b> mostra o andamento das reservas em formato de quadro Kanban com 3 colunas: <b>ORÇAMENTO</b>, <b>LOCADO</b> e <b>DEVOLVIDO</b>.</p>"
+                "<p>O <b>Painel principal</b> mostra o andamento das reservas em formato de quadro Kanban com 4 colunas: <b>ORÇAMENTO</b> (sem entrada), <b>AGENDADOS</b> (orçamentos com entrada &gt; 0), <b>LOCADO</b> e <b>DEVOLVIDO</b>.</p>"
                 + "<h3 style='color:#C2255C; margin-top:14px;'>Como usar</h3>"
                 + "<ul>"
                 + "<li><b>Cartões de resumo (topo):</b> acompanhe rapidamente reservas na semana, pagamentos pendentes, orçamentos a vencer e devoluções previstas.</li>"
                 + "<li><b>Busca rápida:</b> filtre cartões por nome do cliente, código da locação ou item.</li>"
-                + "<li><b>Arrastar cartões:</b> arraste um cartão de <b>ORÇAMENTO</b> para <b>LOCADO</b> para registrar a retirada (exige sinal + saldo quitado + cadastro completo), ou de <b>LOCADO</b> para <b>DEVOLVIDO</b> para abrir a conferência de devolução.</li>"
+                + "<li><b>Arrastar cartões:</b> arraste um cartão de <b>ORÇAMENTO</b> para <b>AGENDADOS</b> para registrar a entrada (sinal), de <b>AGENDADOS</b> para <b>LOCADO</b> para registrar a retirada (exige saldo quitado + cadastro completo), ou de <b>LOCADO</b> para <b>DEVOLVIDO</b> para abrir a conferência de devolução.</li>"
                 + "<li><b>Botão + Novo orçamento:</b> abre diretamente o formulário de nova proposta.</li>"
                 + "<li><b>Clicar no cartão:</b> abre os detalhes completos e ações rápidas (pagar, gerar contrato/recibo, autorizar terceiro ou excluir do painel).</li>"
                 + "</ul>");
@@ -186,8 +192,8 @@ final class ManualUsuario extends JPanel {
                 "<p>Na aba <b>Conta e usuários</b> de <b>Configurações</b>:</p>"
                 + "<ul>"
                 + "<li><b>Meus dados:</b> qualquer usuário pode atualizar seu nome, login e senha. Para trocar a senha, informe a senha atual, a nova senha e a confirmação, depois clique em <b>Salvar meus dados</b>.</li>"
-                + "<li><b>Usuários do sistema (somente Administrador):</b> visualize todos os usuários cadastrados e crie novos acessos escolhendo o perfil (<i>Administrador</i> ou <i>Funcionário</i>).</li>"
+                + "<li><b>Usuários do sistema (somente Administrador):</b> visualize todos os usuários cadastrados, clique em qualquer usuário da tabela para editar nome, login, perfil ou redefinir a senha, ou crie novos acessos escolhendo o perfil (<i>Administrador</i> ou <i>Funcionário</i>).</li>"
                 + "</ul>"
-                + "<p><b>Dica:</b> se algum funcionário esquecer a senha, o Administrador pode criar ou orientar a redefinição de acesso.</p>");
+                + "<p><b>Dica:</b> somente o Administrador pode alterar os dados ou redefinir a senha de outros usuários.</p>");
     }
 }

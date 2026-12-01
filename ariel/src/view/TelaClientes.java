@@ -31,15 +31,27 @@ import java.util.function.Function;
  */
 public class TelaClientes extends JPanel {
 
-    private static final Color PRETO        = TelaPrincipal.PRETO;
-    private static final Color BRANCO       = TelaPrincipal.BRANCO;
-    private static final Color CINZA_CAB    = TelaPrincipal.CINZA_CAB;
-    private static final Color CINZA_BTN    = TelaPrincipal.CINZA_BTN;
-    private static final Color CINZA_SEL    = TelaPrincipal.CINZA_SEL;
-    private static final Color CINZA_HOVER  = TelaPrincipal.CINZA_HOVER;
-    private static final Color CINZA_TEXTO  = TelaPrincipal.CINZA_TEXTO;
-    private static final Color CINZA_LINHA  = TelaPrincipal.CINZA_LINHA;
-    private static final Color CINZA_BORDA  = TelaPrincipal.CINZA_BORDA;
+    private static Color PRETO        = TelaPrincipal.PRETO;
+    private static Color BRANCO       = TelaPrincipal.BRANCO;
+    private static Color CINZA_CAB    = TelaPrincipal.CINZA_CAB;
+    private static Color CINZA_BTN    = TelaPrincipal.CINZA_BTN;
+    private static Color CINZA_SEL    = TelaPrincipal.CINZA_SEL;
+    private static Color CINZA_HOVER  = TelaPrincipal.CINZA_HOVER;
+    private static Color CINZA_TEXTO  = TelaPrincipal.CINZA_TEXTO;
+    private static Color CINZA_LINHA  = TelaPrincipal.CINZA_LINHA;
+    private static Color CINZA_BORDA  = TelaPrincipal.CINZA_BORDA;
+
+    static void sincronizarCores() {
+        PRETO       = TelaPrincipal.PRETO;
+        BRANCO      = TelaPrincipal.BRANCO;
+        CINZA_CAB   = TelaPrincipal.CINZA_CAB;
+        CINZA_BTN   = TelaPrincipal.CINZA_BTN;
+        CINZA_SEL   = TelaPrincipal.CINZA_SEL;
+        CINZA_HOVER = TelaPrincipal.CINZA_HOVER;
+        CINZA_TEXTO = TelaPrincipal.CINZA_TEXTO;
+        CINZA_LINHA = TelaPrincipal.CINZA_LINHA;
+        CINZA_BORDA = TelaPrincipal.CINZA_BORDA;
+    }
 
     private static final String[] FILTROS = ClienteController.FILTROS;
     private static final String[] TIPOS = ClienteController.TIPOS_AUTORIZACAO;
@@ -62,6 +74,10 @@ public class TelaClientes extends JPanel {
     private final JScrollPane rolagemLista = new JScrollPane(tabela);
     private final TelaPrincipal.Campo busca = new TelaPrincipal.Campo("Buscar por nome ou CPF", 12);
     private final JComboBox<String> filtro = new JComboBox<>(FILTROS);
+    private final JLabel kpiTotal = TelaPrincipal.rotulo("0", Font.BOLD, 20);
+    private final JLabel kpiEmDia = TelaPrincipal.rotulo("0", Font.BOLD, 20);
+    private final JLabel kpiInad = TelaPrincipal.rotulo("0", Font.BOLD, 20);
+    private final JLabel kpiInativos = TelaPrincipal.rotulo("0", Font.BOLD, 20);
 
     // ----- ficha -----
     private final JLabel tituloFicha = TelaPrincipal.rotulo("FICHA DO CLIENTE", Font.BOLD, 12);
@@ -110,11 +126,10 @@ public class TelaClientes extends JPanel {
         carregar(null);
     }
 
-    // ================= Cabeçalho: título, busca, filtro e "+ Novo cliente" =================
+    // ================= Cabeçalho: título, busca, filtro, "+ Novo cliente" e KPIs =================
     private JComponent criarCabecalho() {
         JPanel cab = new JPanel(new BorderLayout(12, 6));
         cab.setOpaque(false);
-        cab.setBorder(new EmptyBorder(0, 0, 14, 0));
         cab.add(TelaPrincipal.rotulo("Clientes", Font.BOLD, 30), BorderLayout.WEST);
 
         JPanel direita = new JPanel(new Ui.WrapLayout(FlowLayout.RIGHT, 10, 4));
@@ -134,7 +149,31 @@ public class TelaClientes extends JPanel {
         direita.add(novo);
 
         cab.add(direita, BorderLayout.CENTER);
-        return cab;
+
+        JPanel kpis = new JPanel(new GridLayout(1, 4, 12, 0));
+        kpis.setOpaque(false);
+        kpis.add(cardKpi("CLIENTES LISTADOS", kpiTotal, Tema.TEXTO));
+        kpis.add(cardKpi("EM DIA", kpiEmDia, Tema.SUCESSO));
+        kpis.add(cardKpi("INADIMPLENTES", kpiInad, Tema.ERRO));
+        kpis.add(cardKpi("INATIVOS", kpiInativos, Tema.TEXTO_SUAVE));
+
+        JPanel topo = new JPanel(new BorderLayout(0, 14));
+        topo.setOpaque(false);
+        topo.setBorder(new EmptyBorder(0, 0, 14, 0));
+        topo.add(cab, BorderLayout.NORTH);
+        topo.add(kpis, BorderLayout.SOUTH);
+        return topo;
+    }
+
+    private static JPanel cardKpi(String titulo, JLabel valor, Color corValor) {
+        Tema.Painel card = new Tema.Painel(new BorderLayout(0, 4), Tema.SUPERFICIE, Tema.BORDA_SECAO, Tema.RAIO_CAIXA);
+        card.setBorder(new EmptyBorder(10, 14, 10, 14));
+        JLabel t = TelaPrincipal.rotulo(titulo, Font.BOLD, 11);
+        t.setForeground(Tema.TEXTO_SUAVE);
+        valor.setForeground(corValor);
+        card.add(t, BorderLayout.NORTH);
+        card.add(valor, BorderLayout.CENTER);
+        return card;
     }
 
     // ================= Corpo: lista (esquerda) + ficha e autorizadas (direita) =================
@@ -163,11 +202,39 @@ public class TelaClientes extends JPanel {
             col.setMinWidth(minLarg[i]);
             col.setPreferredWidth(prefLarg[i]);
         }
+        tabela.getColumnModel().getColumn(0).setCellRenderer((t, v, sel, foco, lin, col) -> {
+            JLabel l = TelaPrincipal.rotulo(String.valueOf(v), Font.PLAIN, 13);
+            l.setOpaque(true);
+            l.setBackground(corLinha(t, sel, lin));
+            l.setForeground(Tema.TEXTO_MEDIO);
+            l.setBorder(new EmptyBorder(0, RECUO_TABELA, 0, RECUO_TABELA));
+            return l;
+        });
+        tabela.getColumnModel().getColumn(1).setCellRenderer((t, v, sel, foco, lin, col) -> {
+            JLabel l = TelaPrincipal.rotulo(String.valueOf(v), Font.BOLD, 13);
+            l.setOpaque(true);
+            l.setBackground(corLinha(t, sel, lin));
+            l.setForeground(Tema.TEXTO);
+            l.setBorder(new EmptyBorder(0, RECUO_TABELA, 0, RECUO_TABELA));
+            return l;
+        });
+        tabela.getColumnModel().getColumn(2).setCellRenderer((t, v, sel, foco, lin, col) -> {
+            JLabel l = TelaPrincipal.rotulo(String.valueOf(v), Font.PLAIN, 13);
+            l.setOpaque(true);
+            l.setBackground(corLinha(t, sel, lin));
+            l.setForeground(Tema.PRIMARIA_ESCURA);
+            l.setBorder(new EmptyBorder(0, RECUO_TABELA, 0, RECUO_TABELA));
+            return l;
+        });
         tabela.getColumnModel().getColumn(3).setCellRenderer(new RenderSituacao());
         rolagemLista.setBorder(null);
         rolagemLista.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
         rolagemLista.getViewport().setBackground(BRANCO);
         lista.add(rolagemLista, BorderLayout.CENTER);
+        JLabel dica = TelaPrincipal.rotulo("Clique em um cliente para editar a ficha ou use o botão direito para ações rápidas.", Font.PLAIN, 11);
+        dica.setForeground(Tema.TEXTO_SUAVE);
+        dica.setBorder(new EmptyBorder(8, 6, 2, 6));
+        lista.add(dica, BorderLayout.SOUTH);
 
         // clicar numa linha abre a ficha do cliente
         tabela.getSelectionModel().addListSelectionListener(e -> {
@@ -364,6 +431,11 @@ public class TelaClientes extends JPanel {
         try {
             visiveis.clear();
             visiveis.addAll(ctrl.buscar(busca.getText(), (String) filtro.getSelectedItem()));   // filtro e ordem: controller
+
+            kpiTotal.setText(String.valueOf(visiveis.size()));
+            kpiEmDia.setText(String.valueOf(ctrl.buscar("", "Em dia").size()));
+            kpiInad.setText(String.valueOf(ctrl.buscar("", "Inadimplente").size()));
+            kpiInativos.setText(String.valueOf(ctrl.buscar("", "Inativos").size()));
 
             modeloClientes.fireTableDataChanged();
             rolagemLista.revalidate();
@@ -692,7 +764,7 @@ public class TelaClientes extends JPanel {
     private void estilizarSalvar() {
         Color fundo = !sujo ? Tema.PRIMARIA_CLARA : (salvarHover ? Tema.PRIMARIA_ESCURA : Tema.PRIMARIA);
         btnSalvar.setBackground(fundo);
-        btnSalvar.setForeground(BRANCO);
+        btnSalvar.setForeground(Color.WHITE);
         btnSalvar.setToolTipText(sujo ? "Salvar as alterações" : "Nenhuma alteração para salvar");
     }
 
@@ -738,6 +810,15 @@ public class TelaClientes extends JPanel {
         t.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         t.setFillsViewportHeight(false);
         t.setDefaultRenderer(Object.class, new CelulaRenderer(fonte, recuo));
+        t.setDefaultRenderer(Boolean.class, (tb, v, sel, foco, lin, col) -> {
+            JCheckBox cb = new JCheckBox();
+            cb.setSelected(Boolean.TRUE.equals(v));
+            cb.setHorizontalAlignment(SwingConstants.CENTER);
+            cb.setOpaque(true);
+            cb.setBackground(corLinha(tb, sel, lin));
+            cb.setForeground(Tema.TEXTO);
+            return cb;
+        });
         t.putClientProperty("hover", -1);
 
         JTableHeader cab = t.getTableHeader();
@@ -813,7 +894,9 @@ public class TelaClientes extends JPanel {
         public Component getTableCellRendererComponent(JTable t, Object v, boolean sel, boolean foco, int linha, int col) {
             JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 2));
             p.setBackground(corLinha(t, sel, linha));
-            JLabel chip = "Inadimplente".equals(v) ? Tema.Selo.urgente("Inadimplente") : Tema.Selo.neutro(String.valueOf(v));
+            JLabel chip = "Inadimplente".equals(v) ? Tema.Selo.urgente("Inadimplente")
+                    : "Em dia".equals(v) ? Tema.Selo.normal("Em dia")
+                    : Tema.Selo.neutro(String.valueOf(v));
             p.add(chip);
             return p;
         }

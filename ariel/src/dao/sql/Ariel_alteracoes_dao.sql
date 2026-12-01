@@ -85,3 +85,15 @@ ALTER TABLE `Pacote_has_Produto`
 ALTER TABLE `Pagamento`
   ADD COLUMN `dataPagamento` DATE NULL,
   ADD COLUMN `forma` VARCHAR(30) NOT NULL DEFAULT 'PIX';
+
+-- Itens e serviços do orçamento/locação: guarda quantidade, desconto (%) e valor contratado.
+ALTER TABLE `Produto_has_Orçamento`
+  ADD COLUMN `quantidade` INT NOT NULL DEFAULT 1,
+  ADD COLUMN `desconto` DOUBLE NOT NULL DEFAULT 0;
+
+ALTER TABLE `Pacote_has_Orçamento`
+  ADD COLUMN `quantidade` INT NOT NULL DEFAULT 1,
+  ADD COLUMN `desconto` DOUBLE NOT NULL DEFAULT 0;
+
+ALTER TABLE `Orçamento_has_Serviço`
+  ADD COLUMN `valor` DOUBLE NOT NULL DEFAULT 0;

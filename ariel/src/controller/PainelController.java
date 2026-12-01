@@ -144,11 +144,102 @@ public class PainelController {
         }
     }
 
-    /** Locações que aparecem no painel (sem as arquivadas). */
+    /** Filtro de período para as colunas do painel principal (Orçamento, Agendados, Locado e Devolvido). */
+    public enum FiltroPeriodo {
+        TODOS("Período: Todos"),
+        HOJE("Período: Hoje"),
+        SEMANA("Período: Esta semana"),
+        MES("Período: Este mês");
+
+        public final String rotulo;
+        FiltroPeriodo(String rotulo) { this.rotulo = rotulo; }
+        @Override public String toString() { return rotulo; }
+    }
+
+    /** Locações que aparecem no painel (sem as arquivadas; devolvidas nunca somem do painel). */
     public List<Locacao> doPainel(Etapa etapa) {
         List<Locacao> l = new ArrayList<>();
-        for (Locacao x : locacoes) if (!x.arquivada && !x.ocultaNoPainel && x.etapa == etapa) l.add(x);
+        for (Locacao x : locacoes) {
+            if (x.arquivada || x.etapa != etapa) continue;
+            if (etapa != Etapa.DEVOLVIDO && x.ocultaNoPainel) continue;
+            l.add(x);
+        }
         return l;
+    }
+
+    /** Orçamentos ainda sem entrada (coluna ORÇAMENTO do painel). */
+    public List<Locacao> orcamentosSemEntrada() {
+        return orcamentosSemEntrada(FiltroPeriodo.TODOS);
+    }
+
+    /** Orçamentos ainda sem entrada filtrados por período (data do evento ou retirada). */
+    public List<Locacao> orcamentosSemEntrada(FiltroPeriodo filtro) {
+        List<Locacao> l = new ArrayList<>();
+        for (Locacao x : doPainel(Etapa.ORCAMENTO))
+            if (!x.temEntrada() && correspondeAoPeriodo(x, filtro)) l.add(x);
+        return l;
+    }
+
+    /** Orçamentos com entrada > 0 já confirmados/agendados (coluna AGENDADOS do painel). */
+    public List<Locacao> agendados() {
+        return agendados(FiltroPeriodo.TODOS);
+    }
+
+    /** Agendados filtrados por período (data do evento ou retirada). */
+    public List<Locacao> agendados(FiltroPeriodo filtro) {
+        List<Locacao> l = new ArrayList<>();
+        for (Locacao x : doPainel(Etapa.ORCAMENTO))
+            if (x.temEntrada() && correspondeAoPeriodo(x, filtro)) l.add(x);
+        return l;
+    }
+
+    /** Locações ativas filtradas por período (intervalo retirada–devolução). */
+    public List<Locacao> locadosNoPeriodo(FiltroPeriodo filtro) {
+        List<Locacao> l = new ArrayList<>();
+        for (Locacao x : doPainel(Etapa.LOCADO))
+            if (correspondeAoPeriodo(x, filtro)) l.add(x);
+        return l;
+    }
+
+    /** Devoluções filtradas por período (Hoje, últimos 7 dias, este mês ou todas). */
+    public List<Locacao> devolvidosNoPeriodo(FiltroPeriodo filtro) {
+        List<Locacao> r = new ArrayList<>();
+        for (Locacao x : doPainel(Etapa.DEVOLVIDO))
+            if (correspondeAoPeriodo(x, filtro)) r.add(x);
+        return r;
+    }
+
+    private boolean correspondeAoPeriodo(Locacao x, FiltroPeriodo filtro) {
+        if (filtro == null || filtro == FiltroPeriodo.TODOS) return true;
+        LocalDate inicioMes = hoje.withDayOfMonth(1);
+        LocalDate fimMes = hoje.withDayOfMonth(hoje.lengthOfMonth());
+        if (x.etapa == Etapa.DEVOLVIDO) {
+            LocalDate ref = x.devolvidoEm != null ? x.devolvidoEm : x.devolucao;
+            if (ref == null) return false;
+            if (filtro == FiltroPeriodo.HOJE) return ref.equals(hoje);
+            if (filtro == FiltroPeriodo.SEMANA) return !ref.isBefore(hoje.minusDays(6)) && !ref.isAfter(hoje);
+            return !ref.isBefore(inicioMes) && !ref.isAfter(fimMes);
+        }
+        if (x.etapa == Etapa.LOCADO) {
+            LocalDate ini = x.retirada != null ? x.retirada : x.evento;
+            LocalDate fim = x.devolucao != null ? x.devolucao : ini;
+            if (ini == null || fim == null) return false;
+            if (fim.isBefore(ini)) fim = ini;
+            if (filtro == FiltroPeriodo.HOJE) return !ini.isAfter(hoje) && !fim.isBefore(hoje);
+            if (filtro == FiltroPeriodo.SEMANA) return !ini.isAfter(hoje.plusDays(6)) && !fim.isBefore(hoje);
+            return !ini.isAfter(fimMes) && !fim.isBefore(inicioMes);
+        }
+        // ORCAMENTO e AGENDADOS: considera a data do evento (ou retirada)
+        LocalDate ev = x.evento != null ? x.evento : x.validade;
+        LocalDate ret = x.retirada;
+        if (filtro == FiltroPeriodo.HOJE) return noIntervalo(ev, hoje, hoje) || noIntervalo(ret, hoje, hoje);
+        if (filtro == FiltroPeriodo.SEMANA)
+            return noIntervalo(ev, hoje, hoje.plusDays(6)) || noIntervalo(ret, hoje, hoje.plusDays(6));
+        return noIntervalo(ev, inicioMes, fimMes) || noIntervalo(ret, inicioMes, fimMes);
+    }
+
+    private static boolean noIntervalo(LocalDate d, LocalDate inicio, LocalDate fim) {
+        return d != null && !d.isBefore(inicio) && !d.isAfter(fim);
     }
 
     // ================= Consultas sobre clientes =================
@@ -354,22 +445,34 @@ public class PainelController {
 
     // ================= Orçamentos (UC04) =================
 
-    /** Confere o que é comum a criar/alterar um orçamento: cliente, itens e datas. */
+    /** Confere o que é comum a criar/alterar um orçamento: cliente, itens, serviços e datas. */
     private void validarOrcamento(Cliente cliente, LocalDate evento, LocalDate retirada, LocalDate devolucao,
-                                  List<Catalogo.Linha> itens) {
-        if (cliente == null || itens.isEmpty())
-            throw new RegraNegocioException(Mensagens.MSG002 + "\n(escolha o cliente e ao menos um produto ou pacote)");
+                                  List<Catalogo.Linha> itens, List<ServicoContratado> servicos) {
+        if (cliente == null)
+            throw new RegraNegocioException(Mensagens.MSG002 + "\nEscolha um cliente para o orçamento.");
         if (!cliente.ativo)
             throw new RegraNegocioException(cliente.nome + " está com o cadastro inativo. Reative em Clientes para fazer um orçamento.");
+        if (itens == null || itens.isEmpty())
+            throw new RegraNegocioException("Não é possível criar ou salvar um orçamento sem ao menos um produto ou pacote.");
         if (evento == null || retirada == null || devolucao == null
                 || retirada.isBefore(hoje) || evento.isBefore(retirada) || devolucao.isBefore(evento))
             throw new RegraNegocioException(Mensagens.MSG011
                     + "\n(a ordem é retirada ≤ evento ≤ devolução, e a retirada não pode ser antes de hoje)");
         for (Catalogo.Linha l : itens) {
+            if (l == null || l.item == null)
+                throw new RegraNegocioException("Item inválido na proposta. Remova e adicione novamente.");
             if (l.qtd <= 0 || l.desconto < 0 || l.desconto > 100)
                 throw new RegraNegocioException(Mensagens.MSG011 + "\n(quantidade e desconto de \"" + l.item.nome + "\")");
             if (!l.item.ativo)
                 throw new RegraNegocioException("\"" + l.item.nome + "\" está inativo no catálogo e não pode ser orçado.");
+            if (l.item.tipo == Catalogo.Tipo.PACOTE && l.item.produtos().isEmpty())
+                throw new RegraNegocioException("O pacote \"" + l.item.nome + "\" não possui produtos vinculados no catálogo.");
+        }
+        if (servicos != null) {
+            for (ServicoContratado sc : servicos) {
+                if (sc == null || sc.servico == null || sc.valor < 0)
+                    throw new RegraNegocioException(Mensagens.MSG011 + "\n(serviço com valor inválido)");
+            }
         }
     }
 
@@ -382,13 +485,13 @@ public class PainelController {
     public Locacao criarOrcamento(Cliente cliente, LocalDate evento, LocalDate retirada, LocalDate devolucao,
                                   String modalidade, List<Catalogo.Linha> itens, List<ServicoContratado> servicos,
                                   double entrada, Pagamento.Forma forma, Usuario operador, Usuario autorizadoPor) {
-        validarOrcamento(cliente, evento, retirada, devolucao, itens);
+        validarOrcamento(cliente, evento, retirada, devolucao, itens, servicos);
         if (entrada > 0.005) exigirAdmin(operador, "registrar o pagamento do sinal");
         Locacao l = new Locacao(proximoId, cliente, Etapa.ORCAMENTO, evento,
-                hoje.plusDays(Regras.DIAS_VALIDADE_ORCAMENTO), retirada, devolucao, null, itens);
+                hoje.plusDays(Regras.DIAS_VALIDADE_ORCAMENTO), retirada, devolucao, null, new ArrayList<>(itens));
         l.emissao = hoje;
         l.modalidade = modalidade == null ? "Retira" : modalidade;
-        l.servicos.addAll(servicos);
+        if (servicos != null) l.servicos.addAll(servicos);
         boolean confirma = entrada > 0.005;
         if (confirma) validarSinal(l, entrada, forma, autorizadoPor);     // falhou? nada foi criado ainda
         proximoId++;
@@ -415,7 +518,7 @@ public class PainelController {
             throw new RegraNegocioException("Os itens já foram retirados: a reserva não pode mais ser alterada.");
         boolean confirmada = l.temEntrada();
         if (!confirmada && l.validade != null && l.validade.isBefore(hoje)) throw new RegraNegocioException(Mensagens.MSG017);
-        validarOrcamento(l.cliente, evento, retirada, devolucao, itens);
+        validarOrcamento(l.cliente, evento, retirada, devolucao, itens, servicos);
 
         // guarda a versão anterior para poder voltar se a nova tiver conflito
         LocalDate ev0 = l.evento, ret0 = l.retirada, dev0 = l.devolucao;
@@ -469,6 +572,8 @@ public class PainelController {
      */
     private void validarSinal(Locacao l, double valor, Pagamento.Forma forma, Usuario autorizadoPor) {
         if (l.arquivada || (l.validade != null && l.validade.isBefore(hoje))) throw new RegraNegocioException(Mensagens.MSG017);
+        if (l.itens == null || l.itens.isEmpty())
+            throw new RegraNegocioException("Não é possível confirmar ou registrar entrada em uma reserva sem produtos ou pacotes.");
         if (forma == null) throw new RegraNegocioException("Escolha a forma de pagamento.");
         if (l.cliente.cpf.trim().isEmpty() || l.cliente.endereco.trim().isEmpty())
             throw new RegraNegocioException(Mensagens.MSG013);
@@ -614,6 +719,9 @@ public class PainelController {
 
     private void exigirRetiravel(Locacao l) {
         if (l.arquivada) throw new RegraNegocioException(Mensagens.MSG017);
+        if (l.itens == null || l.itens.isEmpty())
+            throw new PendenciaException(PendenciaException.Onde.RESERVA,
+                    "Não é possível registrar a retirada: esta reserva não possui produtos ou pacotes vinculados.");
         if (!l.temEntrada())
             throw new PendenciaException(PendenciaException.Onde.RESERVA,
                     Mensagens.MSG014 + "\nSem sinal a data e os itens não são reservados.");
@@ -794,20 +902,17 @@ public class PainelController {
      * Tira o cartão do painel SEM apagar nada (o histórico é preservado).
      *  - Orçamento: é CANCELADO (arquivado). Se tinha sinal, o sinal não é devolvido (UC05 FA04), continua no
      *    faturamento e os itens voltam a ficar livres.
-     *  - Devolvida e quitada: só sai do painel; continua em Locações, no histórico do cliente e nos relatórios.
+     *  - Devolvida: não pode ser removida do painel; é filtrada por período (Hoje, Esta semana, Este mês ou Todos).
      */
     public void excluir(Locacao l) {
-        if (l.arquivada || l.ocultaNoPainel) return;
+        if (l.arquivada) return;
         if (l.etapa == Etapa.LOCADO)
             throw new RegraNegocioException("Os itens estão com o cliente. Registre a devolução antes de excluir.");
-        if (l.etapa == Etapa.DEVOLVIDO) {
-            if (l.temSaldo())
-                throw new RegraNegocioException("Há valores pendentes (" + moeda(l.saldo()) + "). Quite antes de excluir.");
-            l.ocultaNoPainel = true;
-        } else {
-            l.arquivada = true;
-            l.motivoArquivo = l.temEntrada() ? "Cancelado (sinal retido)" : "Cancelado";
-        }
+        if (l.etapa == Etapa.DEVOLVIDO)
+            throw new RegraNegocioException("Locações devolvidas não podem ser removidas do painel. Use o filtro de período (Hoje, Esta semana, Este mês ou Todos).");
+        if (l.ocultaNoPainel) return;
+        l.arquivada = true;
+        l.motivoArquivo = l.temEntrada() ? "Cancelado (sinal retido)" : "Cancelado";
         locacaoDAO.salvar(l);
         notificar();
     }

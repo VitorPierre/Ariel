@@ -9,8 +9,8 @@ import java.awt.*;
 
 /**
  * VIEW: "Detalhes da reserva". Mostra tudo da locação e os botões de ação.
- * Botões: Fechar, Ver cadastro, Registrar retirada / Abrir devolução (conforme a etapa),
- * Quitar saldo (ou Registrar entrada / Quitar pendências) e Excluir do painel.
+ * Botões: Fechar, Ver cadastro, Registrar retirada / Abrir devolução (conforme a etapa)
+ * e Quitar saldo (ou Registrar entrada / Quitar pendências).
  * Depois de cada ação o diálogo é reaberto já atualizado.
  */
 class DetalhesReserva {
@@ -19,9 +19,12 @@ class DetalhesReserva {
         JTextArea area = new JTextArea(texto(ctrl, l));
         area.setEditable(false);
         area.setFont(Tema.fonte(Font.PLAIN, 13));
-        area.setBackground(TelaPrincipal.BRANCO);
+        area.setBackground(Tema.SUPERFICIE);
+        area.setForeground(Tema.TEXTO);
+        area.setCaretColor(Tema.TEXTO);
         area.setBorder(new EmptyBorder(6, 8, 6, 8));
         JScrollPane sp = new JScrollPane(area);
+        sp.getViewport().setBackground(Tema.SUPERFICIE);
         sp.setBorder(new Tema.Arredondada(Tema.BORDA_SECAO, 1, Tema.RAIO_CONTROLE, 4, 4));
         sp.setPreferredSize(new Dimension(460, 380));
 
@@ -33,7 +36,6 @@ class DetalhesReserva {
         if (pagar != null) botoes.add(pagar);
         if (l.etapa == Etapa.ORCAMENTO && l.temEntrada() && !l.arquivada) { botoes.add("Alterar reserva"); botoes.add("Registrar retirada"); }
         if (l.etapa == Etapa.LOCADO) botoes.add("Registrar devolução");
-        botoes.add("Excluir do painel");
 
         int r = JOptionPane.showOptionDialog(app, sp, "Detalhes da reserva",
                 JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, botoes.toArray(), "Fechar");
@@ -44,7 +46,6 @@ class DetalhesReserva {
         else if (escolhido.equals("Registrar retirada")) app.retirar(l);
         else if (escolhido.equals("Alterar reserva")) app.alterarReserva(l);
         else if (escolhido.equals("Registrar devolução")) app.abrirDevolucao(l);
-        else if (escolhido.equals("Excluir do painel")) app.excluirDoPainel(l);
     }
 
     private static String texto(PainelController ctrl, Locacao l) {

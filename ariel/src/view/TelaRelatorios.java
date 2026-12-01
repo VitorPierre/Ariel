@@ -63,7 +63,8 @@ public class TelaRelatorios extends JPanel {
     };
     private final JTable tabela = new JTable(modelo);
     private final JPanel painelGrafico = new JPanel(new BorderLayout());
-    private final JTabbedPane abasResultado = new JTabbedPane();
+    private final CardLayout cartasResultado = new CardLayout();
+    private final JPanel abasResultado = new JPanel(cartasResultado);
 
     public TelaRelatorios(TelaPrincipal app, RelatorioController ctrl, Usuario usuario) {
         super(new BorderLayout());
@@ -145,17 +146,33 @@ public class TelaRelatorios extends JPanel {
         painelGrafico.setBackground(Tema.SUPERFICIE);
         mostrarAvisoGrafico("Gere um relatório para visualizar o gráfico.");
 
-        abasResultado.setFont(Tema.fonte(Font.BOLD, 12));
-        abasResultado.setBackground(Tema.SUPERFICIE);
-        abasResultado.setForeground(Tema.TEXTO);
-        abasResultado.addTab("Tabela", sp);
-        abasResultado.addTab("Gráfico", painelGrafico);
+        abasResultado.setOpaque(false);
+        abasResultado.add(sp, "tabela");
+        abasResultado.add(painelGrafico, "grafico");
+
+        JToggleButton tabTabela = Ui.botaoEscolha("Tabela");
+        JToggleButton tabGrafico = Ui.botaoEscolha("Gráfico");
+        ButtonGroup grupoRes = new ButtonGroup();
+        grupoRes.add(tabTabela);
+        grupoRes.add(tabGrafico);
+        tabTabela.setSelected(true);
+        tabTabela.addActionListener(e -> cartasResultado.show(abasResultado, "tabela"));
+        tabGrafico.addActionListener(e -> cartasResultado.show(abasResultado, "grafico"));
+        JPanel barraAbas = new JPanel(new Ui.WrapLayout(FlowLayout.LEFT, 8, 4));
+        barraAbas.setOpaque(false);
+        barraAbas.setBorder(new EmptyBorder(0, -8, 4, 0));
+        barraAbas.add(tabTabela);
+        barraAbas.add(tabGrafico);
 
         lblCriterio.setForeground(TelaPrincipal.CINZA_TEXTO);
-        JPanel cima = new JPanel(new GridLayout(2, 1, 0, 2));
+        JPanel textosTopo = new JPanel(new GridLayout(2, 1, 0, 2));
+        textosTopo.setOpaque(false);
+        textosTopo.add(lblTitulo);
+        textosTopo.add(lblCriterio);
+        JPanel cima = new JPanel(new BorderLayout(0, 6));
         cima.setOpaque(false);
-        cima.add(lblTitulo);
-        cima.add(lblCriterio);
+        cima.add(textosTopo, BorderLayout.NORTH);
+        cima.add(barraAbas, BorderLayout.SOUTH);
         JPanel rodape = new JPanel(new GridLayout(2, 1, 0, 2));
         rodape.setOpaque(false);
         rodape.add(lblTotais);

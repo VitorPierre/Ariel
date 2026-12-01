@@ -61,6 +61,16 @@ public class BotaoUI extends BasicButtonUI {
         super.paint(g0, c);
     }
 
+    @Override
+    protected void paintText(Graphics g, AbstractButton b, Rectangle textRect, String text) {
+        FontMetrics fm = g.getFontMetrics(b.getFont());
+        g.setColor(b.isEnabled() ? b.getForeground() : Tema.TEXTO_SUAVE);
+        javax.swing.plaf.basic.BasicGraphicsUtils.drawStringUnderlineCharAt(
+                g, text, b.getDisplayedMnemonicIndex(),
+                textRect.x + getTextShiftOffset(),
+                textRect.y + fm.getAscent() + getTextShiftOffset());
+    }
+
     @Override protected void paintFocus(Graphics g, AbstractButton b, Rectangle v, Rectangle t, Rectangle i) { /* anel desenhado acima */ }
     @Override protected void paintButtonPressed(Graphics g, AbstractButton b) { /* fundo desenhado acima */ }
 }

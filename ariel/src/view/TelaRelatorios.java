@@ -12,12 +12,16 @@ import org.jfree.chart.JFreeChart;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.table.AbstractTableModel;
 import java.awt.*;
 import java.io.File;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * VIEW: tela "Relatórios" (UC18/UC17/UC14, RF19). Só o ADMINISTRADOR emite relatórios;
@@ -43,9 +47,13 @@ public class TelaRelatorios extends JPanel {
     private final JLabel msg = TelaPrincipal.rotulo(" ", Font.BOLD, 12);
     private final JButton btnCsv = TelaPrincipal.botaoCinza("Exportar CSV", 12);
     private final JButton btnPdf = TelaPrincipal.botaoCinza("Exportar PDF", 12);
+    private final JButton btnGerarTodos = TelaPrincipal.botaoCinza("Gerar todos", 12);
     private final List<String[]> linhas = new ArrayList<>();
     private String[] colunas = {};
     private Relatorio atual;
+    /** Relatórios já gerados por "Gerar todos" (ou pelo último "Gerar" individual de cada tipo),
+     *  pra trocar o combo de Relatório e já ver o gráfico pronto, sem precisar clicar Gerar de novo. */
+    private final Map<Tipo, Relatorio> cache = new EnumMap<>(Tipo.class);
 
     private final AbstractTableModel modelo = new AbstractTableModel() {
         public int getRowCount() { return linhas.size(); }
@@ -86,11 +94,26 @@ public class TelaRelatorios extends JPanel {
         cbFiltro.setPreferredSize(new Dimension(160, Tema.ALTURA));
         tfDe.setPreferredSize(new Dimension(110, Tema.ALTURA));
         tfAte.setPreferredSize(new Dimension(110, Tema.ALTURA));
-        cbTipo.addActionListener(e -> ajustarFiltro());
+        cbTipo.addActionListener(e -> {
+            ajustarFiltro();
+            Relatorio pronto = cache.get((Tipo) cbTipo.getSelectedItem());
+            if (pronto != null) exibir(pronto); // já foi gerado (por "Gerar todos" ou "Gerar" individual): mostra na hora
+        });
+
+        // "Gerar todos" guarda um resultado por tipo; mudar as datas invalida esse cache
+        // (senão o usuário trocaria de relatório e veria dados de um período que não é mais o de cima).
+        DocumentListener limparCache = new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) { cache.clear(); }
+            public void removeUpdate(DocumentEvent e) { cache.clear(); }
+            public void changedUpdate(DocumentEvent e) { cache.clear(); }
+        };
+        tfDe.getDocument().addDocumentListener(limparCache);
+        tfAte.getDocument().addDocumentListener(limparCache);
 
         JButton gerar = Ui.botaoPreto("Gerar", 13);
         gerar.setPreferredSize(new Dimension(104, Tema.ALTURA));
         gerar.addActionListener(e -> gerar());
+        btnGerarTodos.addActionListener(e -> gerarTodos());
         btnCsv.addActionListener(e -> exportar(true));
         btnPdf.addActionListener(e -> exportar(false));
         btnCsv.setEnabled(false);
@@ -110,7 +133,7 @@ public class TelaRelatorios extends JPanel {
         pf.setPreferredSize(new Dimension(160, 66));
         filtros.add(pf);
         // os botões ficam na linha dos campos (um rótulo vazio em cima alinha as alturas)
-        for (JButton b : new JButton[]{gerar, btnCsv, btnPdf}) {
+        for (JButton b : new JButton[]{gerar, btnGerarTodos, btnCsv, btnPdf}) {
             JPanel pb = Ui.bloco(" ", b);
             int w = Math.max(b.getPreferredSize().width, b == gerar ? 104 : 136);
             pb.setPreferredSize(new Dimension(w, 66));
@@ -198,22 +221,52 @@ public class TelaRelatorios extends JPanel {
             String filtro = (String) cbFiltro.getSelectedItem();
             if (filtro == null || TODOS.equals(filtro)) filtro = null;
             LocalDate de = Ui.lerData(tfDe), ate = Ui.lerData(tfAte);
-            atual = ctrl.gerar(t, de, ate, filtro, usuario);
-            colunas = atual.colunas;
-            linhas.clear();
-            linhas.addAll(atual.linhas);
-            modelo.fireTableStructureChanged();
-            lblTitulo.setText(atual.titulo + " — " + atual.periodo);
-            lblCriterio.setText(atual.criterio == null || atual.criterio.isEmpty() ? " " : atual.criterio);
-            lblTotais.setText(atual.totais.isEmpty() ? " " : String.join("   |   ", atual.totais));
-            boolean tem = !atual.linhas.isEmpty();
-            atualizarGrafico(atual);
-            btnCsv.setEnabled(true);
-            btnPdf.setEnabled(true);
-            msg.setText(tem ? " " : model.Mensagens.MSG007);
+            Relatorio r = ctrl.gerar(t, de, ate, filtro, usuario);
+            cache.put(t, r); // também conta como "já gerado" pro combo trocar na hora depois
+            exibir(r);
         } catch (RegraNegocioException e) {
             msg.setText("<html>" + e.getMessage().replace("\n", "<br>") + "</html>");
         }
+    }
+
+    /** Gera, de uma vez, os relatórios de TODOS os tipos (sem filtro extra) pro período informado,
+     *  e guarda cada um no cache — daí é só trocar o combo "Relatório" que o gráfico já aparece pronto. */
+    private void gerarTodos() {
+        LocalDate de = Ui.lerData(tfDe), ate = Ui.lerData(tfAte);
+        if (de == null || ate == null) {
+            msg.setText("Preencha as datas \"De\" e \"Até\" (dd/mm/aaaa) antes de gerar todos os relatórios.");
+            return;
+        }
+        cache.clear();
+        int ok = 0;
+        for (Tipo t : Tipo.values()) {
+            try {
+                cache.put(t, ctrl.gerar(t, de, ate, null, usuario));
+                ok++;
+            } catch (RegraNegocioException ignorado) {
+                // esse tipo específico não gerou (ex.: regra de negócio própria dele); os outros seguem.
+            }
+        }
+        Relatorio pronto = cache.get((Tipo) cbTipo.getSelectedItem());
+        if (pronto != null) exibir(pronto);
+        msg.setText(ok + " de " + Tipo.values().length
+                + " relatórios pré-gerados — troque o \"Relatório\" acima pra ver cada um na hora.");
+    }
+
+    /** Mostra na tela (tabela + gráfico + totais) um relatório já pronto, vindo de gerar() ou gerarTodos(). */
+    private void exibir(Relatorio r) {
+        atual = r;
+        colunas = r.colunas;
+        linhas.clear();
+        linhas.addAll(r.linhas);
+        modelo.fireTableStructureChanged();
+        lblTitulo.setText(r.titulo + " — " + r.periodo);
+        lblCriterio.setText(r.criterio == null || r.criterio.isEmpty() ? " " : r.criterio);
+        lblTotais.setText(r.totais.isEmpty() ? " " : String.join("   |   ", r.totais));
+        atualizarGrafico(r);
+        btnCsv.setEnabled(true);
+        btnPdf.setEnabled(true);
+        msg.setText(r.linhas.isEmpty() ? model.Mensagens.MSG007 : " ");
     }
 
     private void atualizarGrafico(Relatorio r) {

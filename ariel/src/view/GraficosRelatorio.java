@@ -266,7 +266,7 @@ final class GraficosRelatorio {
             plot.setShadowPaint(null);
             plot.setLabelFont(Tema.fonte(Font.PLAIN, 12));
             plot.setLabelPaint(Tema.TEXTO);
-            plot.setLabelBackgroundPaint(Tema.ROSA_CLARO);
+            plot.setLabelBackgroundPaint(Tema.GRAFICO_6);
             plot.setLabelOutlinePaint(Tema.BORDA_SECAO);
             plot.setLabelShadowPaint(null);
             int idx = 0;

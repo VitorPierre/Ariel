@@ -109,11 +109,22 @@ public class TelaPrincipal extends JFrame {
     private TelaConfiguracoes telaConfig;
     private JLabel logado;                // "nome / perfil" no rodapé do menu
     private javax.swing.Timer relogio;
+    private final Runnable ouvinte = this::atualizarTudo;   // mesma referência no add e no remove
     private int menuSelecionado = 0;
     private String filtro = "";
     private Point arrasteJanela;
     private boolean telaCheia = false;          // modo tela cheia (F11)
     private Rectangle limitesAntes;             // tamanho/posição da janela antes de entrar em tela cheia
+    // Componentes desta janela que receberam MOUSE_ENTERED e ainda não receberam MOUSE_EXITED.
+    // Quando um clique abre um diálogo modal, o MOUSE_EXITED não chega e o destaque de hover fica preso.
+    private final java.util.Set<Component> comHover =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    private final AWTEventListener rastreadorHover = ev -> {
+        if (!(ev instanceof MouseEvent me) || me.getComponent() == null) return;
+        if (SwingUtilities.getWindowAncestor(me.getComponent()) != this) return;
+        if (me.getID() == MouseEvent.MOUSE_ENTERED) comHover.add(me.getComponent());
+        else if (me.getID() == MouseEvent.MOUSE_EXITED) comHover.remove(me.getComponent());
+    };
     private JButton btnTelaCheia;
     private boolean menuRecolhido = false;      // sidebar recolhida/expandida (Ctrl+B)
     private JPanel sidebar;
@@ -132,7 +143,11 @@ public class TelaPrincipal extends JFrame {
         this.clientesCtrl = new ClienteController(ctrl);
         this.relatorios = new RelatorioController(ctrl);
         setUndecorated(true);
-        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        // fechar pela barra, Alt+F4 ou botão X sempre pede confirmação (os dados podem estar só em memória)
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override public void windowClosing(WindowEvent e) { fecharSistema(); }
+        });
         setGlassPane(vidro);
         vidro.setVisible(false);
 
@@ -152,15 +167,15 @@ public class TelaPrincipal extends JFrame {
         raiz.add(conteudo, BorderLayout.CENTER);
 
         // sempre que o controller avisar que algo mudou, redesenhamos a tela
-        ctrl.addOuvinte(this::atualizarTudo);
+        ctrl.addOuvinte(ouvinte);
         atualizarTudo();
 
         setSize(1120, 720);
         setMinimumSize(new Dimension(980, 620));
         setLocationRelativeTo(null);
 
-        // ESC: em tela cheia só sai dela; na janela normal fecha a tela
-        getRootPane().registerKeyboardAction(e -> { if (telaCheia) alternarTelaCheia(); else dispose(); },
+        // ESC: só sai da tela cheia. Não fecha o sistema: Esc é apertado sem querer ao cancelar algo num campo
+        getRootPane().registerKeyboardAction(e -> { if (telaCheia) alternarTelaCheia(); },
                 KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
                 JComponent.WHEN_IN_FOCUSED_WINDOW);
         // F11: entra/sai da tela cheia (funciona em qualquer tela do sistema)
@@ -175,11 +190,28 @@ public class TelaPrincipal extends JFrame {
         // Confere a data a cada 30 s: quando o dia vira, tudo é recalculado sozinho
         relogio = new javax.swing.Timer(30_000, e -> verificarVirada());
         relogio.start();
+
+        // Ao voltar de um diálogo, tira o destaque de quem não está mais sob o mouse
+        Toolkit.getDefaultToolkit().addAWTEventListener(rastreadorHover, AWTEvent.MOUSE_EVENT_MASK);
+        addWindowFocusListener(new WindowAdapter() {
+            @Override public void windowGainedFocus(WindowEvent e) { SwingUtilities.invokeLater(() -> limparHoverPreso()); }
+        });
+    }
+
+    /** Envia MOUSE_EXITED aos componentes que ficaram "em hover" sem o mouse em cima (os ouvintes deles resetam a cor). */
+    private void limparHoverPreso() {
+        for (Component c : new ArrayList<>(comHover)) {
+            if (c.isShowing() && c.getMousePosition() != null) continue;      // o mouse continua em cima: mantém
+            comHover.remove(c);
+            c.dispatchEvent(new MouseEvent(c, MouseEvent.MOUSE_EXITED, System.currentTimeMillis(), 0, -1, -1, 0, false));
+        }
     }
 
     @Override
     public void dispose() {
+        Toolkit.getDefaultToolkit().removeAWTEventListener(rastreadorHover);
         if (relogio != null) relogio.stop();
+        ctrl.removeOuvinte(ouvinte);       // no modo memória o controller sobrevive ao Sair: solta esta janela
         super.dispose();
     }
 
@@ -194,10 +226,39 @@ public class TelaPrincipal extends JFrame {
                 + usuario.perfil() + "</span></html>");
     }
 
+    /** Fechar o sistema (botão X ou Alt+F4): confirma antes, porque no modo memória os dados se perdem. */
+    private void fecharSistema() {
+        int r = JOptionPane.showOptionDialog(this,
+                "Fechar o Ariel?\nAlterações não salvas serão perdidas"
+                        + " (no modo memória, todos os dados desta sessão).",
+                "Fechar o sistema", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null,
+                new Object[]{"Fechar", "Cancelar"}, "Cancelar");
+        if (r != 0) return;
+        dispose();
+        System.exit(0);
+    }
+
     /** Sair: fecha esta janela e volta para a tela de login. */
     private void sair() {
+        if (!podeDescartarAlteracoes()) return;
         dispose();
         aoSair.run();
+    }
+
+    /**
+     * Há algo digitado e não salvo em Clientes, Catálogo ou Orçamentos? Pergunta antes de perder.
+     * true = pode seguir (nada pendente ou o usuário escolheu descartar).
+     */
+    boolean podeDescartarAlteracoes() {
+        List<String> onde = new ArrayList<>();
+        if (telaClientes.temAlteracoes()) onde.add("Clientes");
+        if (telaCatalogo.temAlteracoes()) onde.add("Catálogo");
+        if (telaOrcamentos.temAlteracoes()) onde.add("Orçamentos");
+        if (onde.isEmpty()) return true;
+        return JOptionPane.showOptionDialog(this,
+                "Há alterações não salvas em: " + String.join(", ", onde) + ".\nDeseja descartá-las?",
+                "Alterações não salvas", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null,
+                new Object[]{"Descartar", "Continuar editando"}, "Continuar editando") == 0;
     }
 
     // ================= Navegação entre telas =================
@@ -293,12 +354,12 @@ public class TelaPrincipal extends JFrame {
         fechar.setForeground(PRETO);
         fechar.setBorder(new EmptyBorder(2, 14, 2, 14));
         fechar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        fechar.setToolTipText("Fechar (Esc)");
+        fechar.setToolTipText("Fechar o sistema");
         fechar.addMouseListener(new MouseAdapter() {
             public void mouseEntered(MouseEvent e) { fechar.setBackground(Tema.ALERTA); fechar.setForeground(BRANCO); }
             public void mouseExited(MouseEvent e)  { fechar.setBackground(BORDA_CLARA); fechar.setForeground(PRETO); }
         });
-        fechar.addActionListener(e -> dispose());
+        fechar.addActionListener(e -> fecharSistema());
         // botão de minimizar (ao lado dos outros)
         JButton minimizar = new JButton(new IconeMinimizar());
         minimizar.setFocusPainted(false);
@@ -1020,10 +1081,15 @@ public class TelaPrincipal extends JFrame {
         }
     }
 
-    /** Lê "1.234,56", "400,5" ou "400.50". Texto inválido vira 0 (o controller recusa). */
+    /**
+     * Lê "1.234,56", "1.500", "400,5" ou "400.50". Texto inválido vira 0 (o controller recusa).
+     * Sem vírgula, ponto seguido de grupos de 3 dígitos é separador de milhar ("1.500" = 1500, "2.000.000");
+     * qualquer outro ponto é decimal ("400.50", "1.5").
+     */
     static double lerValor(String texto) {
-        String t = texto.replace("R$", "").trim().replace(" ", "");
+        String t = texto.replace("R$", "").replace(' ', ' ').trim().replace(" ", "");
         if (t.contains(",")) t = t.replace(".", "").replace(",", ".");
+        else if (t.matches("-?\\d{1,3}(\\.\\d{3})+")) t = t.replace(".", "");
         try { return Double.parseDouble(t); } catch (NumberFormatException e) { return 0; }
     }
 
@@ -1375,7 +1441,11 @@ public class TelaPrincipal extends JFrame {
             x.setToolTipText("Remover este cartão do painel (o cadastro continua em Clientes)");
             x.addMouseListener(new MouseAdapter() {
                 public void mouseEntered(MouseEvent e) { x.setBackground(Tema.ALERTA_BG); x.setForeground(Tema.ALERTA); x.borda = Tema.ALERTA; }
-                public void mouseExited(MouseEvent e)  { x.setBackground(BRANCO); x.setForeground(Tema.TEXTO_SUAVE); x.borda = Tema.BORDA; }
+                public void mouseExited(MouseEvent e)  {
+                    x.setBackground(BRANCO); x.setForeground(Tema.TEXTO_SUAVE); x.borda = Tema.BORDA;
+                    // saiu do botão direto para fora do cartão: o cartão não recebe outro MOUSE_EXITED
+                    if (!emArraste && getMousePosition() == null) { hover = false; estilo(); }
+                }
             });
             x.addActionListener(e -> excluirDoPainel(loc));
             return x;

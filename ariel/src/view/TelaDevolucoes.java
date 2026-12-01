@@ -117,7 +117,9 @@ public class TelaDevolucoes extends JPanel {
         resumo.setLineWrap(true);           // quebra o texto na largura da caixa
         resumo.setWrapStyleWord(true);
         resumo.setFont(Tema.fonte(Font.PLAIN, 13));
+        resumo.setBackground(Tema.SUPERFICIE);
         resumo.setForeground(Tema.TEXTO);
+        resumo.setCaretColor(Tema.TEXTO);
         resumo.setBorder(new EmptyBorder(0, 0, 0, 0));
         JScrollPane rolRes = Ui.rolagem(resumo);
         btnDevolver.addActionListener(e -> registrar());

@@ -32,14 +32,17 @@ import java.util.Map;
 final class GraficosRelatorio {
 
     private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
-    private static final Color[] PALETA = {
-            Tema.PRIMARIA,          // rosa principal
-            Tema.LOCADO,            // rosa médio
-            Tema.DEVOLVIDO,         // vinho
-            Tema.ORCAMENTO,         // rosa claro
-            Tema.PRIMARIA_PRESS,    // vinho escuro
-            Tema.BORDA_CAMPO        // rosa suave
-    };
+
+    private static Color[] paleta() {
+        return new Color[]{
+                Tema.PRIMARIA,          // rosa principal
+                Tema.LOCADO,            // rosa médio
+                Tema.DEVOLVIDO,         // vinho
+                Tema.ORCAMENTO,         // rosa claro
+                Tema.PRIMARIA_PRESS,    // vinho escuro
+                Tema.BORDA_CAMPO        // rosa suave
+        };
+    }
 
     private GraficosRelatorio() {}
 
@@ -247,26 +250,28 @@ final class GraficosRelatorio {
             eixoY.setTickLabelFont(Tema.fonte(Font.PLAIN, 11));
             eixoY.setTickLabelPaint(Tema.TEXTO);
 
+            Color[] pal = paleta();
             if (plot.getRenderer() instanceof BarRenderer br) {
                 br.setBarPainter(new StandardBarPainter());
                 br.setShadowVisible(false);
                 br.setMaximumBarWidth(0.18);
-                for (int i = 0; i < PALETA.length; i++) br.setSeriesPaint(i, PALETA[i]);
+                for (int i = 0; i < pal.length; i++) br.setSeriesPaint(i, pal[i]);
             } else {
-                for (int i = 0; i < PALETA.length; i++) plot.getRenderer().setSeriesPaint(i, PALETA[i]);
+                for (int i = 0; i < pal.length; i++) plot.getRenderer().setSeriesPaint(i, pal[i]);
             }
         } else if (chart.getPlot() instanceof PiePlot<?> plot) {
+            Color[] pal = paleta();
             plot.setBackgroundPaint(Tema.SUPERFICIE);
             plot.setOutlineVisible(false);
             plot.setShadowPaint(null);
             plot.setLabelFont(Tema.fonte(Font.PLAIN, 12));
             plot.setLabelPaint(Tema.TEXTO);
-            plot.setLabelBackgroundPaint(Tema.ROSA_CLARO);
+            plot.setLabelBackgroundPaint(Tema.GRAFICO_6);
             plot.setLabelOutlinePaint(Tema.BORDA_SECAO);
             plot.setLabelShadowPaint(null);
             int idx = 0;
             for (Object key : plot.getDataset().getKeys()) {
-                plot.setSectionPaint((Comparable<?>) key, PALETA[idx % PALETA.length]);
+                plot.setSectionPaint((Comparable<?>) key, pal[idx % pal.length]);
                 idx++;
             }
         }

@@ -28,7 +28,6 @@ public class TelaOrcamentos extends JPanel {
 
     private static final String[] FILTROS = {"Todos", "Em negociação", "Reserva confirmada", "Expirados", "Cancelados"};
     private static final String[] MODALIDADES = {"Retira", "Entrega", "Entrega + montagem"};
-    private static final Color COR_CONFLITO = Tema.ERRO, FUNDO_CONFLITO = Tema.ERRO_BG;   // DESIGN.md 3.5 (erro)
 
     private final TelaPrincipal app;
     private final PainelController ctrl;
@@ -37,8 +36,17 @@ public class TelaOrcamentos extends JPanel {
     private final List<Locacao> visiveis = new ArrayList<>();
     private final TelaPrincipal.Campo busca = new TelaPrincipal.Campo("Buscar por cliente ou número", 12);
     private final JComboBox<String> filtro = new JComboBox<>(FILTROS);
+    private final JLabel kpiTotal = TelaPrincipal.rotulo("0", Font.BOLD, 22);
+    private final JLabel kpiNegociacao = TelaPrincipal.rotulo("0", Font.BOLD, 22);
+    private final JLabel kpiConfirmados = TelaPrincipal.rotulo("0", Font.BOLD, 22);
+    private final JLabel kpiValor = TelaPrincipal.rotulo("R$ 0,00", Font.BOLD, 22);
     private final ModeloLista modeloLista = new ModeloLista();
-    private final JTable tabelaLista = new JTable(modeloLista);
+    private final JTable tabelaLista = new JTable(modeloLista) {
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return getParent() != null && getPreferredSize().width < getParent().getWidth();
+        }
+    };
 
     // ----- formulário -----
     private Locacao editando;                  // null = novo orçamento
@@ -51,7 +59,12 @@ public class TelaOrcamentos extends JPanel {
     private final TelaPrincipal.Campo tfDevolucao = new TelaPrincipal.Campo("Devolução (dd/mm/aaaa)", 13);
     private final List<Linha> linhas = new ArrayList<>();
     private final ModeloItens modeloItens = new ModeloItens();
-    private final JTable tabelaItens = new JTable(modeloItens);
+    private final JTable tabelaItens = new JTable(modeloItens) {
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return getParent() != null && getPreferredSize().width < getParent().getWidth();
+        }
+    };
     private final JLabel lblSubtotal = TelaPrincipal.rotulo("R$ 0,00", Font.PLAIN, 13);
     private final JLabel lblDesconto = TelaPrincipal.rotulo("R$ 0,00", Font.PLAIN, 13);
     private final JLabel lblServicos = TelaPrincipal.rotulo("R$ 0,00", Font.PLAIN, 13);
@@ -59,14 +72,15 @@ public class TelaOrcamentos extends JPanel {
     private final JLabel lblValidade = TelaPrincipal.rotulo(" ", Font.PLAIN, 13);
     private final JLabel lblSinal = TelaPrincipal.rotulo(" ", Font.BOLD, 13);
     private final TelaPrincipal.Campo tfOutro = new TelaPrincipal.Campo("0,00", 13);
+    private final JToggleButton btnSemEntrada = Ui.botaoEscolha("Sem entrada");
     private final JToggleButton[] bSinal = new JToggleButton[Regras.SINAIS_RAPIDOS.length];
     private final ButtonGroup grupoSinal = new ButtonGroup();
     private final JLabel msg = TelaPrincipal.rotulo(" ", Font.BOLD, 12);
     private final JLabel avisoEstoque = TelaPrincipal.rotulo(" ", Font.BOLD, 12);   // conflito de estoque, checado sozinho
-    private final JButton btnConfirmar = Ui.botaoPreto("Registrar entrada e confirmar", 12);
+    private final JButton btnConfirmar = Ui.botaoPreto("Criar orçamento (sem entrada)", 12);
     private final JButton btnArquivar = TelaPrincipal.botaoNeutro("Arquivar orçamento", 12);
-    private final JButton btnRascunho = TelaPrincipal.botaoCinza("Salvar rascunho", 12);
-    private double pctSinal = Regras.SINAL_PADRAO;     // 0 = valor digitado em "Outro valor"
+    private final JButton btnRascunho = TelaPrincipal.botaoCinza("Salvar orçamento", 12);
+    private double pctSinal = 0;     // 0 = sem entrada ou valor digitado em "Outro valor"
     private boolean montando = false, retEditada = false, devEditada = false, ajustando = false;
     private boolean noFormulario = false;      // o formulário (e não a lista) está visível
     private String retrato = "";               // estado do formulário ao abrir (para saber se foi alterado)
@@ -100,6 +114,12 @@ public class TelaOrcamentos extends JPanel {
         atualizar();
     }
 
+    boolean noFormulario() { return noFormulario; }
+
+    void voltarParaLista() {
+        if (noFormulario && podeSairDoFormulario()) mostrar("lista");
+    }
+
     private void mostrar(String pagina) {
         noFormulario = pagina.equals("form");
         ((CardLayout) getLayout()).show(this, pagina);
@@ -109,44 +129,80 @@ public class TelaOrcamentos extends JPanel {
     //  LISTA
     // ====================================================================================
     private JComponent criarLista() {
-        JPanel p = new JPanel(new BorderLayout());
+        JPanel p = new JPanel(new BorderLayout(0, 14));
         p.setBackground(Tema.FUNDO);
         p.setBorder(new EmptyBorder(24, 28, 24, 28));
 
-        JPanel cab = new JPanel(new BorderLayout());
+        JPanel cab = new JPanel(new BorderLayout(12, 6));
         cab.setOpaque(false);
-        cab.setBorder(new EmptyBorder(0, 0, 14, 0));
         cab.add(TelaPrincipal.rotulo("Orçamentos", Font.BOLD, 30), BorderLayout.WEST);
-        JPanel dir = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
+        JPanel dir = new JPanel(new Ui.WrapLayout(FlowLayout.RIGHT, 10, 4));
         dir.setOpaque(false);
-        busca.setPreferredSize(new Dimension(240, Tema.ALTURA));
+        busca.setPreferredSize(new Dimension(220, Tema.ALTURA));
         busca.getDocument().addDocumentListener(Ui.ouvinte(this::atualizar));
         TelaPrincipal.estilizarCombo(filtro);
         filtro.setPreferredSize(new Dimension(170, Tema.ALTURA));
         filtro.addActionListener(e -> atualizar());
         JButton novo = TelaPrincipal.botaoPrimario("+ Novo orçamento", 13);
-        novo.setPreferredSize(new Dimension(160, Tema.ALTURA));
         novo.addActionListener(e -> novo());
         dir.add(busca);
         dir.add(filtro);
         dir.add(novo);
-        cab.add(dir, BorderLayout.EAST);
-        p.add(cab, BorderLayout.NORTH);
+        cab.add(dir, BorderLayout.CENTER);
+
+        // ----- KPIs rápidos (mesmo padrão da tela de Locações) -----
+        JPanel kpis = new JPanel(new GridLayout(1, 4, 12, 0));
+        kpis.setOpaque(false);
+        kpis.add(cardKpi("ORÇAMENTOS LISTADOS", kpiTotal, Tema.TEXTO));
+        kpis.add(cardKpi("EM NEGOCIAÇÃO", kpiNegociacao, Tema.PRIMARIA_ESCURA));
+        kpis.add(cardKpi("RESERVAS CONFIRMADAS", kpiConfirmados, Tema.LOCADO));
+        kpis.add(cardKpi("VALOR EM PROPOSTAS", kpiValor, Tema.PRIMARIA));
+
+        JPanel topo = new JPanel(new BorderLayout(0, 14));
+        topo.setOpaque(false);
+        topo.add(cab, BorderLayout.NORTH);
+        topo.add(kpis, BorderLayout.SOUTH);
+        p.add(topo, BorderLayout.NORTH);
 
         TelaClientes.estilizarTabela(tabelaLista, 12, 6);
-        int[] larg = {60, 170, 90, 100, 100, 230};
-        for (int i = 0; i < larg.length; i++) tabelaLista.getColumnModel().getColumn(i).setPreferredWidth(larg[i]);
+        tabelaLista.setFillsViewportHeight(true);
+        int[] minLarg = {64, 150, 96, 96, 96, 190};
+        int[] prefLarg = {72, 200, 104, 110, 104, 240};
+        for (int i = 0; i < minLarg.length; i++) {
+            javax.swing.table.TableColumn col = tabelaLista.getColumnModel().getColumn(i);
+            col.setMinWidth(minLarg[i]);
+            col.setPreferredWidth(prefLarg[i]);
+        }
+        // coluna Total em destaque
+        tabelaLista.getColumnModel().getColumn(3).setCellRenderer((t, v, sel, foco, lin, col) -> {
+            JLabel l = TelaPrincipal.rotulo(String.valueOf(v), Font.BOLD, 13);
+            l.setOpaque(true);
+            l.setBackground(TelaClientes.corLinha(t, sel, lin));
+            l.setForeground(Tema.PRIMARIA_ESCURA);
+            l.setBorder(new EmptyBorder(0, TelaClientes.RECUO_TABELA, 0, TelaClientes.RECUO_TABELA));
+            return l;
+        });
+        tabelaLista.getColumnModel().getColumn(5).setCellRenderer((t, v, sel, foco, lin, col) -> {
+            JPanel cell = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+            cell.setBackground(TelaClientes.corLinha(t, sel, lin));
+            String txt = String.valueOf(v);
+            Tema.Selo selo = txt.startsWith("Reserva confirmada") ? Tema.Selo.urgente(txt)
+                    : txt.startsWith("Em negociação") ? Tema.Selo.normal(txt)
+                    : Tema.Selo.neutro(txt);
+            cell.add(selo);
+            return cell;
+        });
         tabelaLista.addMouseListener(new MouseAdapter() {
             public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) abrirSelecionado();
             }
         });
-        p.add(Ui.secao(Ui.rolagem(tabelaLista)), BorderLayout.CENTER);
+        JScrollPane spLista = Ui.rolagem(tabelaLista);
+        spLista.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        p.add(Ui.secao(spLista), BorderLayout.CENTER);
 
         JButton abrir = TelaPrincipal.botaoCinza("Abrir / Editar", 12);
         JButton cancelar = TelaPrincipal.botaoNeutro("Cancelar orçamento", 12);
-        abrir.setPreferredSize(new Dimension(140, Tema.ALTURA));
-        cancelar.setPreferredSize(new Dimension(170, Tema.ALTURA));
         abrir.addActionListener(e -> abrirSelecionado());
         cancelar.addActionListener(e -> {
             Locacao l = selecionada();
@@ -154,17 +210,28 @@ public class TelaOrcamentos extends JPanel {
         });
         JLabel dica = TelaPrincipal.rotulo("Duplo clique abre. Orçamento vale 30 dias e só reserva itens depois do sinal.", Font.PLAIN, 12);
         dica.setForeground(TelaPrincipal.CINZA_TEXTO);
-        JPanel rodape = new JPanel(new BorderLayout());
+        JPanel rodape = new JPanel(new BorderLayout(12, 6));
         rodape.setOpaque(false);
         rodape.setBorder(new EmptyBorder(10, 0, 0, 0));
-        JPanel botoes = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        JPanel botoes = new JPanel(new Ui.WrapLayout(FlowLayout.RIGHT, 8, 4));
         botoes.setOpaque(false);
         botoes.add(abrir);
         botoes.add(cancelar);
-        rodape.add(dica, BorderLayout.WEST);
+        rodape.add(dica, BorderLayout.CENTER);
         rodape.add(botoes, BorderLayout.EAST);
         p.add(rodape, BorderLayout.SOUTH);
         return p;
+    }
+
+    private static JPanel cardKpi(String titulo, JLabel valor, Color corValor) {
+        Tema.Painel card = new Tema.Painel(new BorderLayout(0, 4), Tema.SUPERFICIE, Tema.BORDA_SECAO, Tema.RAIO_CAIXA);
+        card.setBorder(new EmptyBorder(12, 16, 12, 16));
+        JLabel t = TelaPrincipal.rotulo(titulo, Font.BOLD, 11);
+        t.setForeground(Tema.TEXTO_SUAVE);
+        valor.setForeground(corValor);
+        card.add(t, BorderLayout.NORTH);
+        card.add(valor, BorderLayout.CENTER);
+        return card;
     }
 
     private Locacao selecionada() {
@@ -185,6 +252,8 @@ public class TelaOrcamentos extends JPanel {
         String q = busca.getText().trim().toLowerCase();
         String f = (String) filtro.getSelectedItem();
         visiveis.clear();
+        int nNeg = 0, nConf = 0;
+        double totalValor = 0;
         for (Locacao l : ctrl.locacoes) {
             if (l.etapa != Etapa.ORCAMENTO) continue;
             String s = situacao(l);
@@ -194,9 +263,16 @@ public class TelaOrcamentos extends JPanel {
             if (f.equals("Cancelados") && !s.startsWith("Cancelado")) continue;   // inclui "Cancelado (sinal retido)"
             if (!q.isEmpty() && !(l.codigo() + " " + l.cliente.nome).toLowerCase().contains(q)) continue;
             visiveis.add(l);
+            if (s.equals("Em negociação")) nNeg++;
+            else if (s.equals("Reserva confirmada")) nConf++;
+            if (!l.arquivada) totalValor += l.totalItens();
         }
         visiveis.sort((a, b) -> b.id - a.id);
         modeloLista.fireTableDataChanged();
+        kpiTotal.setText(String.valueOf(visiveis.size()));
+        kpiNegociacao.setText(String.valueOf(nNeg));
+        kpiConfirmados.setText(String.valueOf(nConf));
+        kpiValor.setText(TelaPrincipal.moeda(totalValor));
         int i = visiveis.indexOf(antes);
         if (i >= 0) tabelaLista.setRowSelectionInterval(i, i);
     }
@@ -251,26 +327,24 @@ public class TelaOrcamentos extends JPanel {
         p.setBorder(new EmptyBorder(24, 28, 24, 28));
 
         // cabeçalho: título + voltar + salvar rascunho
-        JPanel cab = new JPanel(new BorderLayout());
+        JPanel cab = new JPanel(new BorderLayout(12, 6));
         cab.setOpaque(false);
         cab.add(tituloForm, BorderLayout.WEST);
         JButton voltar = TelaPrincipal.botaoCinza("‹ Voltar à lista", 12);
-        voltar.setPreferredSize(new Dimension(130, Tema.ALTURA));
         voltar.addActionListener(e -> { if (podeSairDoFormulario()) mostrar("lista"); });
-        btnRascunho.setPreferredSize(new Dimension(140, Tema.ALTURA));
         btnRascunho.addActionListener(e -> salvarRascunho());
-        JPanel bt = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
+        JPanel bt = new JPanel(new Ui.WrapLayout(FlowLayout.RIGHT, 10, 4));
         bt.setOpaque(false);
         bt.add(voltar);
         bt.add(btnRascunho);
-        cab.add(bt, BorderLayout.EAST);
+        cab.add(bt, BorderLayout.CENTER);
         p.add(cab, BorderLayout.NORTH);
 
-        JPanel corpo = new JPanel(new BorderLayout(20, 0));
-        corpo.setOpaque(false);
-        corpo.add(criarEsquerda(), BorderLayout.CENTER);
-        corpo.add(criarResumo(), BorderLayout.EAST);
-        p.add(corpo, BorderLayout.CENTER);
+        JComponent esq = criarEsquerda();
+        JComponent dirResumo = criarResumo();
+        esq.setMinimumSize(new Dimension(380, 260));
+        dirResumo.setMinimumSize(new Dimension(290, 260));
+        p.add(Ui.divisor(esq, dirResumo, 0.66), BorderLayout.CENTER);
 
         msg.setBorder(new EmptyBorder(2, 2, 0, 0));
         msg.setForeground(Tema.ERRO);
@@ -302,10 +376,10 @@ public class TelaOrcamentos extends JPanel {
         linha1.add(blocoModalidade, BorderLayout.EAST);
         JPanel datas = new JPanel(new GridLayout(1, 3, 12, 0));
         datas.setOpaque(false);
-        for (TelaPrincipal.Campo c : new TelaPrincipal.Campo[]{tfRetirada, tfEvento, tfDevolucao}) c.setPreferredSize(new Dimension(100, Tema.ALTURA));
-        datas.add(Ui.bloco("Retirada", tfRetirada));
-        datas.add(Ui.bloco("Data do evento", tfEvento));
-        datas.add(Ui.bloco("Devolução", tfDevolucao));
+        for (TelaPrincipal.Campo c : new TelaPrincipal.Campo[]{tfRetirada, tfEvento, tfDevolucao}) c.setPreferredSize(new Dimension(90, Tema.ALTURA));
+        datas.add(Ui.bloco("Retirada", CalendarioPopup.campoData(tfRetirada)));
+        datas.add(Ui.bloco("Data do evento", CalendarioPopup.campoData(tfEvento)));
+        datas.add(Ui.bloco("Devolução", CalendarioPopup.campoData(tfDevolucao)));
         JPanel dados = new JPanel();
         dados.setLayout(new BoxLayout(dados, BoxLayout.Y_AXIS));
         dados.setOpaque(false);
@@ -339,20 +413,27 @@ public class TelaOrcamentos extends JPanel {
         tabelaItens.setDefaultRenderer(Object.class, (t, v, sel, foco, lin, col) -> {
             Component c = base.getTableCellRendererComponent(t, v, sel, foco, lin, col);
             if (lin < linhas.size() && emConflito(linhas.get(lin))) {        // linha em conflito: vermelho
-                c.setForeground(COR_CONFLITO);
-                if (!sel) c.setBackground(FUNDO_CONFLITO);
+                c.setForeground(Tema.ERRO);
+                if (!sel) c.setBackground(Tema.ERRO_BG);
                 if (col == 5) c.setFont(c.getFont().deriveFont(Font.BOLD));
             }
             return c;
         });
-        int[] larg = {180, 54, 96, 90, 100, 200};
-        for (int i = 0; i < larg.length; i++) tabelaItens.getColumnModel().getColumn(i).setPreferredWidth(larg[i]);
+        int[] minLargItens = {140, 50, 86, 80, 92, 160};
+        int[] prefLargItens = {180, 56, 98, 92, 104, 200};
+        for (int i = 0; i < minLargItens.length; i++) {
+            javax.swing.table.TableColumn col = tabelaItens.getColumnModel().getColumn(i);
+            col.setMinWidth(minLargItens[i]);
+            col.setPreferredWidth(prefLargItens[i]);
+        }
+        tabelaItens.setFillsViewportHeight(true);
         tabelaItens.setSurrendersFocusOnKeystroke(true);
         tabelaItens.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_DELETE, 0), "remover");
         tabelaItens.getActionMap().put("remover", new AbstractAction() {
             public void actionPerformed(java.awt.event.ActionEvent e) { remover(); }
         });
         JScrollPane sp = Ui.rolagem(tabelaItens);
+        sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
         JLabel dicaItens = TelaPrincipal.rotulo("Dois cliques na célula para editar: Qtde, Valor un. dos serviços e Desc. (10% ou R$ 50).", Font.PLAIN, 12);
         dicaItens.setForeground(Tema.TEXTO_SUAVE);
         JPanel topoItens = new JPanel(new BorderLayout(0, 6));
@@ -366,7 +447,7 @@ public class TelaOrcamentos extends JPanel {
         itens.add(sp, BorderLayout.CENTER);
         avisoEstoque.setOpaque(true);                       // aviso na própria tela, abaixo da tabela (DESIGN.md 8.3)
         avisoEstoque.setBackground(Tema.ERRO_BG);
-        avisoEstoque.setForeground(COR_CONFLITO);
+        avisoEstoque.setForeground(Tema.ERRO);
         avisoEstoque.setBorder(new Tema.Arredondada(Tema.ERRO_BG, 1, Tema.RAIO_CONTROLE, 8, 12));
         avisoEstoque.setVisible(false);
         itens.add(avisoEstoque, BorderLayout.SOUTH);
@@ -381,28 +462,33 @@ public class TelaOrcamentos extends JPanel {
         r.add(linha("Subtotal", lblSubtotal));
         r.add(linha("Desconto manual", lblDesconto));
         r.add(linha("Serviços", lblServicos));
-        r.add(Box.createVerticalStrut(8));
+        r.add(Box.createVerticalStrut(10));
         lblTotal.setForeground(Tema.PRIMARIA_ESCURA);
+        Tema.Painel boxTotal = new Tema.Painel(new BorderLayout(0, 4), Tema.ROSA_CLARO, Tema.BORDA_SECAO, Tema.RAIO_CONTROLE);
+        boxTotal.setBorder(new EmptyBorder(10, 12, 10, 12));
+        boxTotal.setAlignmentX(Component.LEFT_ALIGNMENT);
         JComponent linhaTotal = linha("Total", lblTotal);
-        linhaTotal.setBorder(new CompoundBorder(new javax.swing.border.MatteBorder(1, 0, 0, 0, Tema.BORDA_SECAO), new EmptyBorder(8, 0, 0, 0)));
-        linhaTotal.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));
-        r.add(linhaTotal);
-        r.add(Box.createVerticalStrut(4));
         lblValidade.setForeground(Tema.TEXTO_SUAVE);
-        lblValidade.setAlignmentX(Component.LEFT_ALIGNMENT);
-        r.add(lblValidade);
+        boxTotal.add(linhaTotal, BorderLayout.CENTER);
+        boxTotal.add(lblValidade, BorderLayout.SOUTH);
+        boxTotal.setMaximumSize(new Dimension(Integer.MAX_VALUE, 76));
+        r.add(boxTotal);
         r.add(Box.createVerticalStrut(16));
 
-        JLabel ent = TelaPrincipal.rotulo("ENTRADA (SINAL)", Font.BOLD, 12);
+        JLabel ent = TelaPrincipal.rotulo("ENTRADA / SINAL (OPCIONAL)", Font.BOLD, 12);
         ent.setFont(Tema.fonteSecao());
         ent.setForeground(TelaPrincipal.CINZA_TEXTO);
         ent.setAlignmentX(Component.LEFT_ALIGNMENT);
         r.add(ent);
         r.add(Box.createVerticalStrut(8));
-        JPanel pct = new JPanel(new GridLayout(1, 3, 8, 0));
+        JPanel pct = new JPanel(new GridLayout(2, 2, 8, 6));
         pct.setOpaque(false);
         pct.setAlignmentX(Component.LEFT_ALIGNMENT);
-        pct.setMaximumSize(new Dimension(Integer.MAX_VALUE, Tema.ALTURA));
+        pct.setMaximumSize(new Dimension(Integer.MAX_VALUE, Tema.ALTURA * 2 + 6));
+        btnSemEntrada.setPreferredSize(new Dimension(110, Tema.ALTURA));
+        btnSemEntrada.addActionListener(e -> { pctSinal = 0; tfOutro.setText(""); atualizarValores(); });
+        grupoSinal.add(btnSemEntrada);
+        pct.add(btnSemEntrada);
         for (int i = 0; i < Regras.SINAIS_RAPIDOS.length; i++) {
             final double v = Regras.SINAIS_RAPIDOS[i];
             JToggleButton b = Ui.botaoEscolha(Math.round(v * 100) + "%");
@@ -414,32 +500,33 @@ public class TelaOrcamentos extends JPanel {
         }
         r.add(pct);
         r.add(Box.createVerticalStrut(10));
-        JPanel blocoOutro = Ui.bloco("Outro valor (R$)", tfOutro);
+        JPanel blocoOutro = Ui.bloco("Outro valor de entrada (R$)", tfOutro);
         blocoOutro.setAlignmentX(Component.LEFT_ALIGNMENT);
         blocoOutro.setMaximumSize(new Dimension(Integer.MAX_VALUE, blocoOutro.getPreferredSize().height));
         tfOutro.getDocument().addDocumentListener(Ui.ouvinte(() -> {
             if (montando || ajustando) return;
             if (!tfOutro.getText().trim().isEmpty()) { pctSinal = 0; grupoSinal.clearSelection(); }
+            else if (pctSinal == 0) btnSemEntrada.setSelected(true);
             atualizarValores();
         }));
         r.add(blocoOutro);
         r.add(Box.createVerticalStrut(10));
         lblSinal.setAlignmentX(Component.LEFT_ALIGNMENT);
         r.add(lblSinal);
-        JLabel nota = TelaPrincipal.rotulo("<html><div style='width:230px'>Os itens só são reservados após a entrada.</div></html>", Font.PLAIN, 12);
+        JLabel nota = TelaPrincipal.rotulo("<html>Sem entrada: vai para <b>Orçamento</b>.<br>Com entrada: vai para <b>Agendados</b> e reserva os itens.</html>", Font.PLAIN, 12);
         nota.setForeground(TelaPrincipal.CINZA_TEXTO);
         nota.setAlignmentX(Component.LEFT_ALIGNMENT);
         r.add(Box.createVerticalStrut(4));
         r.add(nota);
-        r.add(Box.createVerticalStrut(12));
+        r.add(Box.createVerticalStrut(14));
 
         btnConfirmar.setAlignmentX(Component.LEFT_ALIGNMENT);
         btnConfirmar.setMaximumSize(new Dimension(Integer.MAX_VALUE, 48));     // botão principal da tela: 48 px
-        btnConfirmar.setPreferredSize(new Dimension(250, 48));
-        btnConfirmar.addActionListener(e -> confirmar());
+        btnConfirmar.setPreferredSize(new Dimension(240, 48));
+        btnConfirmar.addActionListener(e -> { if (sinal() <= 0.005) salvarRascunho(); else confirmar(); });
         btnArquivar.setAlignmentX(Component.LEFT_ALIGNMENT);
         btnArquivar.setMaximumSize(new Dimension(Integer.MAX_VALUE, Tema.ALTURA));
-        btnArquivar.setPreferredSize(new Dimension(250, Tema.ALTURA));
+        btnArquivar.setPreferredSize(new Dimension(240, Tema.ALTURA));
         btnArquivar.addActionListener(e -> arquivar());
         r.add(btnConfirmar);
         r.add(Box.createVerticalStrut(8));
@@ -447,9 +534,15 @@ public class TelaOrcamentos extends JPanel {
 
         JPanel envolve = new JPanel(new BorderLayout());
         envolve.setOpaque(false);
-        envolve.setPreferredSize(new Dimension(300, 100));
         envolve.add(Ui.caixa("RESUMO", r), BorderLayout.NORTH);
-        return envolve;
+        JScrollPane rolResumo = new JScrollPane(envolve, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        rolResumo.setBorder(null);
+        rolResumo.setOpaque(false);
+        rolResumo.getViewport().setOpaque(false);
+        rolResumo.getVerticalScrollBar().setUnitIncrement(16);
+        rolResumo.setPreferredSize(new Dimension(320, 100));
+        return rolResumo;
     }
 
     private static JComponent linha(String titulo, JLabel valor) {
@@ -581,8 +674,9 @@ public class TelaOrcamentos extends JPanel {
         cbCliente.setEnabled(l == null);
         tfOutro.setText("");
         retEditada = devEditada = false;
-        pctSinal = Regras.SINAL_PADRAO;
-        for (int i = 0; i < bSinal.length; i++) bSinal[i].setSelected(Math.abs(Regras.SINAIS_RAPIDOS[i] - pctSinal) < 1e-9);
+        pctSinal = 0;
+        grupoSinal.clearSelection();
+        btnSemEntrada.setSelected(true);
         if (l == null) {
             tituloForm.setText("Novo orçamento · Nº " + String.format("%03d", ctrl.proximoNumero()));
             if (cbCliente.getItemCount() > 0) cbCliente.setSelectedIndex(0);
@@ -614,14 +708,11 @@ public class TelaOrcamentos extends JPanel {
         }
         btnArquivar.setText(l == null ? "Descartar orçamento" : "Arquivar orçamento");
         boolean confirmada = l != null && l.temEntrada();
-        boolean admin = PainelController.podeRegistrarPagamento(app.usuario());
         if (confirmada) tituloForm.setText("Alterar reserva " + l.codigo() + " · " + l.cliente.nome);
-        btnRascunho.setText(confirmada ? "Salvar alterações" : "Salvar rascunho");
+        btnRascunho.setText(confirmada ? "Salvar alterações" : "Salvar orçamento");
         btnArquivar.setVisible(!confirmada);                     // reserva confirmada se cancela pelo painel (sinal retido)
         btnConfirmar.setVisible(!confirmada);
-        btnConfirmar.setEnabled(admin);                          // UC07: só o Administrador registra o sinal
-        btnConfirmar.setToolTipText(admin ? null : "Somente o Administrador registra o sinal. Salve o orçamento; "
-                + "a confirmação fica pendente até ela registrar o pagamento.");
+        btnSemEntrada.setEnabled(!confirmada);
         for (JToggleButton b : bSinal) b.setEnabled(!confirmada);
         tfOutro.setEnabled(!confirmada);
     }
@@ -809,11 +900,23 @@ public class TelaOrcamentos extends JPanel {
             double pago = editando.pagoItens();
             lblSinal.setText("<html><div style='width:240px'>Sinal/pagamentos já registrados: " + TelaPrincipal.moeda(pago)
                     + "<br>Falta: " + TelaPrincipal.moeda(Math.max(0, total() - pago)) + "</div></html>");
+        } else if (s <= 0.005) {
+            lblSinal.setText("<html><div style='width:240px'>Sem entrada · irá para a coluna <b>Orçamento</b>.</div></html>");
+            btnConfirmar.setText(editando == null ? "Criar orçamento (sem entrada)" : "Salvar orçamento");
+            btnConfirmar.setEnabled(true);
+            btnConfirmar.setToolTipText("Cria o orçamento sem entrada (coluna Orçamento)");
         } else {
+            boolean admin = PainelController.podeRegistrarPagamento(app.usuario());
             boolean abaixo = total() > 0.005 && s + 0.005 < Math.ceil(total() * Regras.SINAL_MINIMO * 100 - 1e-9) / 100.0;
-            lblSinal.setText("<html><div style='width:240px'>Sinal: " + TelaPrincipal.moeda(s)
+            String corErro = String.format("#%02X%02X%02X", Tema.ERRO.getRed(), Tema.ERRO.getGreen(), Tema.ERRO.getBlue());
+            lblSinal.setText("<html><div style='width:240px'>Entrada: " + TelaPrincipal.moeda(s)
                     + (total() > 0.005 ? "  (" + Math.round(s / total() * 100) + "% do total)" : "")
-                    + (abaixo ? "<br><span style='color:#9B1C1C'>Abaixo do mínimo de 10%.</span>" : "") + "</div></html>");
+                    + "<br>Irá para a coluna <b>Agendados</b>"
+                    + (abaixo ? "<br><span style='color:" + corErro + "'>Abaixo do mínimo de 10%.</span>" : "") + "</div></html>");
+            btnConfirmar.setText("Registrar entrada e agendar");
+            btnConfirmar.setEnabled(admin);
+            btnConfirmar.setToolTipText(admin ? "Registra a entrada e move direto para a coluna Agendados"
+                    : "Somente o Administrador registra a entrada. Selecione \"Sem entrada\" para salvar o orçamento.");
         }
         Cliente c = (Cliente) cbCliente.getSelectedItem();
         avisoCliente.setVisible(c != null && ctrl.inadimplente(c));
@@ -847,8 +950,35 @@ public class TelaOrcamentos extends JPanel {
         return r;
     }
 
+    private boolean validarFormularioAntesDeGravar() {
+        if (cbCliente.getSelectedItem() == null) {
+            String erro = Mensagens.MSG002 + "\nEscolha um cliente para o orçamento.";
+            msg(erro);
+            app.aviso(erro);
+            return false;
+        }
+        if (itensDoForm().isEmpty()) {
+            String erro = "Não é possível salvar ou confirmar um orçamento sem produtos ou pacotes.\n"
+                    + "Use \"+ Produto\" ou \"+ Pacote\" para adicionar pelo menos um item.";
+            msg("Adicione ao menos um produto ou pacote ao orçamento.");
+            app.aviso(erro);
+            return false;
+        }
+        LocalDate ev = Ui.lerData(tfEvento), ret = Ui.lerData(tfRetirada), dev = Ui.lerData(tfDevolucao);
+        if (ev == null || ret == null || dev == null
+                || ret.isBefore(ctrl.hoje()) || ev.isBefore(ret) || dev.isBefore(ev)) {
+            String erro = Mensagens.MSG011
+                    + "\n(a ordem é retirada ≤ evento ≤ devolução, e a retirada não pode ser antes de hoje)";
+            msg(erro);
+            app.aviso(erro);
+            return false;
+        }
+        return true;
+    }
+
     private void salvarRascunho() {
         pararEdicao();
+        if (!validarFormularioAntesDeGravar()) return;
         try {
             Locacao l = editando;
             if (l == null) {
@@ -872,14 +1002,16 @@ public class TelaOrcamentos extends JPanel {
             atualizar();
         } catch (RegraNegocioException e) {
             msg(e.getMessage());
+            app.aviso(e.getMessage());
         }
     }
 
     /** "Registrar entrada e confirmar reserva": sinal + disponibilidade + contrato (tudo validado no controller). */
     private void confirmar() {
         pararEdicao();
+        if (!validarFormularioAntesDeGravar()) return;
         double entrada = sinal();
-        if (entrada <= 0.005) { msg(Mensagens.MSG014); return; }
+        if (entrada <= 0.005) { msg(Mensagens.MSG014); app.aviso(Mensagens.MSG014); return; }
         JComboBox<Pagamento.Forma> forma = new JComboBox<>(Pagamento.Forma.values());
         TelaPrincipal.estilizarCombo(forma);
         JPanel p = new JPanel(new GridLayout(0, 1, 0, 6));
@@ -910,6 +1042,7 @@ public class TelaOrcamentos extends JPanel {
             atualizar();
         } catch (RegraNegocioException e) {
             msg(e.getMessage());
+            app.aviso(e.getMessage());
         }
     }
 

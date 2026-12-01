@@ -55,6 +55,22 @@ final class Tema {
     // ----- sombra única do sistema (3.7): só nos cartões de reserva -----
     static final Color SOMBRA       = new Color(166, 30, 77, 15);
 
+    // ----- paleta dos gráficos de Relatórios (3.8): roxo é a cor PRINCIPAL (1ª série / maior
+    // fatia), de propósito DIFERENTE do rosa do resto do sistema — marca visualmente que a tela
+    // de Relatórios é "modo análise". As demais são cores bem distintas entre si (não variações
+    // do mesmo roxo), pra dar pra diferenciar séries/categorias num piscar de olhos — inclusive
+    // pra quem tem daltonismo. Conferido com o validador de paleta (ΔE em OKLab, simulando
+    // protanopia/deuteranopia/tritanopia): todas as combinações usadas aqui (no máx. 3 fatias de
+    // pizza — formas de pagamento/tipos de ocorrência — ou 2 séries de barra/linha) passam no
+    // teste de separação de cor. Não é só estética: estilizar(...) também nunca deixa a cor ser o
+    // único jeito de identificar uma série (sempre tem legenda, e a pizza sempre rotula valor/%).
+    static final Color GRAFICO_1 = new Color(0x6D28D9);   // roxo principal — cor de destaque nº1
+    static final Color GRAFICO_2 = new Color(0xF47230);   // laranja — 2ª série/categoria
+    static final Color GRAFICO_3 = new Color(0x00B894);   // verde-azulado (aqua) — 3ª
+    static final Color GRAFICO_4 = new Color(0x257DE0);   // azul — 4ª
+    static final Color GRAFICO_5 = new Color(0x4C1D95);   // roxo escuro — reforço, mesma família do principal (só se sobrar série)
+    static final Color GRAFICO_6 = new Color(0xDDD6FE);   // lilás bem claro — fundo do rótulo da pizza (não é cor de série)
+
     // ----- nomes de função usados pelas telas (apontam para as cores acima) -----
     static final Color PRIMARIA_CLARA = BORDA_CAMPO;            // borda em hover
     static final Color MENU        = SUPERFICIE;                // menu lateral e barra de título

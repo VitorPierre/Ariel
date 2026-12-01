@@ -32,13 +32,16 @@ import java.util.Map;
 final class GraficosRelatorio {
 
     private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+    // Roxo é a cor principal (1ª série), de propósito diferente do rosa do resto do sistema
+    // (ver Tema.java 3.8). As seguintes são cores bem distintas entre si — não tons do mesmo
+    // roxo — pra facilitar a leitura quando o gráfico tem mais de uma série/categoria.
     private static final Color[] PALETA = {
-            Tema.PRIMARIA,          // rosa principal
-            Tema.LOCADO,            // rosa médio
-            Tema.DEVOLVIDO,         // vinho
-            Tema.ORCAMENTO,         // rosa claro
-            Tema.PRIMARIA_PRESS,    // vinho escuro
-            Tema.BORDA_CAMPO        // rosa suave
+            Tema.GRAFICO_1,
+            Tema.GRAFICO_2,
+            Tema.GRAFICO_3,
+            Tema.GRAFICO_4,
+            Tema.GRAFICO_5,
+            Tema.GRAFICO_6
     };
 
     private GraficosRelatorio() {}
@@ -261,7 +264,7 @@ final class GraficosRelatorio {
             plot.setShadowPaint(null);
             plot.setLabelFont(Tema.fonte(Font.PLAIN, 12));
             plot.setLabelPaint(Tema.TEXTO);
-            plot.setLabelBackgroundPaint(Tema.ROSA_CLARO);
+            plot.setLabelBackgroundPaint(Tema.GRAFICO_6);
             plot.setLabelOutlinePaint(Tema.BORDA_SECAO);
             plot.setLabelShadowPaint(null);
             int idx = 0;

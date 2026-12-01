@@ -50,10 +50,13 @@ public class TelaLogin extends JFrame {
         fundo.add(direita);
         raiz.add(fundo, BorderLayout.CENTER);
 
-        // Enter em qualquer campo aciona o botão; ESC fecha
+        // Enter em qualquer campo aciona o botão; ESC fecha; Ctrl+Shift+D alterna modo escuro/claro
         getRootPane().setDefaultButton(btnEntrar);
         getRootPane().registerKeyboardAction(e -> dispose(),
                 KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        getRootPane().registerKeyboardAction(e -> alternarTema(),
+                KeyStroke.getKeyStroke(KeyEvent.VK_D, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
 
         setSize(1000, 640);
         setMinimumSize(new Dimension(860, 600));
@@ -75,14 +78,30 @@ public class TelaLogin extends JFrame {
         fechar.setContentAreaFilled(false);
         fechar.setOpaque(true);
         fechar.setBackground(TelaPrincipal.BORDA_CLARA);
+        fechar.setForeground(TelaPrincipal.PRETO);
         fechar.setBorder(new EmptyBorder(2, 14, 2, 14));
         fechar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         fechar.setToolTipText("Fechar (Esc)");
         fechar.addMouseListener(new MouseAdapter() {
-            public void mouseEntered(MouseEvent e) { fechar.setBackground(Tema.ERRO); fechar.setForeground(TelaPrincipal.BRANCO); }
+            public void mouseEntered(MouseEvent e) { fechar.setBackground(Tema.ERRO); fechar.setForeground(Color.WHITE); }
             public void mouseExited(MouseEvent e)  { fechar.setBackground(TelaPrincipal.BORDA_CLARA); fechar.setForeground(TelaPrincipal.PRETO); }
         });
         fechar.addActionListener(e -> dispose());
+
+        JButton btnTema = new JButton(Tema.iconeTema());
+        btnTema.setFocusPainted(false);
+        btnTema.setContentAreaFilled(false);
+        btnTema.setOpaque(true);
+        btnTema.setBackground(TelaPrincipal.BORDA_CLARA);
+        btnTema.setForeground(Tema.PRIMARIA_ESCURA);
+        btnTema.setBorder(new EmptyBorder(2, 12, 2, 12));
+        btnTema.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btnTema.setToolTipText((Tema.ehEscuro() ? "Modo claro" : "Modo escuro") + " (Ctrl+Shift+D)");
+        btnTema.addMouseListener(new MouseAdapter() {
+            public void mouseEntered(MouseEvent e) { btnTema.setBackground(TelaPrincipal.CINZA_SEL); }
+            public void mouseExited(MouseEvent e)  { btnTema.setBackground(TelaPrincipal.BORDA_CLARA); }
+        });
+        btnTema.addActionListener(e -> alternarTema());
 
         JButton minimizar = new JButton("–");
         minimizar.setFont(Tema.fonte(Font.BOLD, 14));
@@ -90,6 +109,7 @@ public class TelaLogin extends JFrame {
         minimizar.setContentAreaFilled(false);
         minimizar.setOpaque(true);
         minimizar.setBackground(TelaPrincipal.BORDA_CLARA);
+        minimizar.setForeground(TelaPrincipal.PRETO);
         minimizar.setBorder(new EmptyBorder(2, 14, 2, 14));
         minimizar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         minimizar.setToolTipText("Minimizar");
@@ -101,6 +121,7 @@ public class TelaLogin extends JFrame {
 
         JPanel botoesJanela = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         botoesJanela.setOpaque(false);
+        botoesJanela.add(btnTema);
         botoesJanela.add(minimizar);
         botoesJanela.add(fechar);
         barra.add(botoesJanela, BorderLayout.EAST);
@@ -173,6 +194,21 @@ public class TelaLogin extends JFrame {
                 Ui.espaco(8), btnEntrar, Ui.espaco(20), caixaAjuda);
         q.setPreferredSize(new Dimension(380, q.getPreferredSize().height));
         return q;
+    }
+
+    /** Alterna entre modo claro e modo escuro preservando o login digitado e a posição da janela. */
+    private void alternarTema() {
+        String usuarioDigitado = tfUsuario.getText();
+        Point pos = getLocation();
+        Dimension tam = getSize();
+        Tema.alternar();
+        TelaLogin nova = new TelaLogin(ctrl, aoEntrar);
+        nova.tfUsuario.setText(usuarioDigitado);
+        nova.setSize(tam);
+        nova.setLocation(pos);
+        nova.setVisible(true);
+        nova.toFront();
+        dispose();
     }
 
     /** Clicou em Entrar (ou apertou Enter): entrega ao controller e reage ao resultado. */

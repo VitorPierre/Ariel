@@ -97,6 +97,41 @@ public class UsuarioController {
         }
     }
 
+    /**
+     * Somente administradores podem alterar os dados de outros usuários (nome, login, perfil e,
+     * opcionalmente, redefinir a senha sem precisar da senha atual).
+     */
+    public void alterarUsuario(Usuario quem, Usuario alvo, String nome, String login, Perfil perfil,
+                               char[] novaSenha, char[] confirma) {
+        try {
+            if (quem == null || !quem.ehAdmin())
+                throw new RegraNegocioException("Somente administradores podem alterar dados de outros usuários.");
+            if (alvo == null)
+                throw new RegraNegocioException("Selecione um usuário para alterar.");
+            exigirNome(nome);
+            String lg = validarLogin(login, alvo);
+            if (perfil == null) throw new RegraNegocioException("Escolha o perfil do usuário.");
+            if (alvo.ehAdmin() && perfil != Perfil.ADMIN && contarAdmins() <= 1)
+                throw new RegraNegocioException("O sistema precisa de pelo menos um administrador.");
+            boolean trocaSenha = novaSenha != null && novaSenha.length > 0;
+            if (trocaSenha) validarNovaSenha(novaSenha, confirma);
+
+            alvo.alterarNome(nome.trim());
+            alvo.alterarLogin(lg);
+            alvo.alterarPerfil(perfil);
+            if (trocaSenha) alvo.alterarSenhaHash(Senha.gerarHash(novaSenha));
+            dao.salvar(alvo);
+        } finally {
+            apagar(novaSenha, confirma);
+        }
+    }
+
+    private int contarAdmins() {
+        int n = 0;
+        for (Usuario u : usuarios) if (u.ehAdmin()) n++;
+        return n;
+    }
+
     // ----- validações -----
     private void exigirNome(String nome) {
         if (nome == null || nome.trim().isEmpty()) throw new RegraNegocioException("Informe o nome.");

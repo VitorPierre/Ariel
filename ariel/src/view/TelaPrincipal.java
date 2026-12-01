@@ -45,20 +45,36 @@ import java.util.Map;
  */
 public class TelaPrincipal extends JFrame {
 
-    // ===== Paleta: vem de Tema (azul + creme). Os nomes antigos continuam para as outras telas. =====
-    static final Color PRETO       = Tema.TEXTO;         // texto e contornos escuros
-    static final Color BRANCO      = Tema.SUPERFICIE;
-    static final Color BORDA_CLARA = Tema.MENU;          // barra de título da janela
-    static final Color BORDA_FINA  = Tema.BORDA_MEDIA;
-    static final Color CINZA_SIDE  = Tema.MENU;
-    static final Color CINZA_COL   = Tema.COLUNA;
-    static final Color CINZA_CAB   = Tema.CABECALHO;
-    static final Color CINZA_BTN   = Tema.BOTAO;
-    static final Color CINZA_SEL   = Tema.SELECAO;
-    static final Color CINZA_HOVER = Tema.HOVER;
-    static final Color CINZA_TEXTO = Tema.TEXTO_SUAVE;
-    static final Color CINZA_LINHA = Tema.LINHA_TABELA;   // divisória entre linhas de tabela
-    static final Color CINZA_BORDA = Tema.BORDA_FORTE;
+    // ===== Paleta: vem de Tema (claro ou escuro). Os nomes antigos continuam para as outras telas. =====
+    static Color PRETO       = Tema.TEXTO;         // texto e contornos escuros
+    static Color BRANCO      = Tema.SUPERFICIE;
+    static Color BORDA_CLARA = Tema.MENU;          // barra de título da janela
+    static Color BORDA_FINA  = Tema.BORDA_MEDIA;
+    static Color CINZA_SIDE  = Tema.MENU;
+    static Color CINZA_COL   = Tema.COLUNA;
+    static Color CINZA_CAB   = Tema.CABECALHO;
+    static Color CINZA_BTN   = Tema.BOTAO;
+    static Color CINZA_SEL   = Tema.SELECAO;
+    static Color CINZA_HOVER = Tema.HOVER;
+    static Color CINZA_TEXTO = Tema.TEXTO_SUAVE;
+    static Color CINZA_LINHA = Tema.LINHA_TABELA;   // divisória entre linhas de tabela
+    static Color CINZA_BORDA = Tema.BORDA_FORTE;
+
+    static void sincronizarCores() {
+        PRETO       = Tema.TEXTO;
+        BRANCO      = Tema.SUPERFICIE;
+        BORDA_CLARA = Tema.MENU;
+        BORDA_FINA  = Tema.BORDA_MEDIA;
+        CINZA_SIDE  = Tema.MENU;
+        CINZA_COL   = Tema.COLUNA;
+        CINZA_CAB   = Tema.CABECALHO;
+        CINZA_BTN   = Tema.BOTAO;
+        CINZA_SEL   = Tema.SELECAO;
+        CINZA_HOVER = Tema.HOVER;
+        CINZA_TEXTO = Tema.TEXTO_SUAVE;
+        CINZA_LINHA = Tema.LINHA_TABELA;
+        CINZA_BORDA = Tema.BORDA_FORTE;
+    }
 
     // ===== Datas e moeda (padrão brasileiro) =====
     static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
@@ -69,8 +85,8 @@ public class TelaPrincipal extends JFrame {
     static final NumberFormat MOEDA = NumberFormat.getCurrencyInstance(PT_BR);
 
     static final String[] MENU = {"Painel", "Clientes", "Catálogo", "Orçamentos",
-            "Locações", "Devoluções", "Relatórios", "Configurações"};
-    static final String[] NOMES_COLUNAS = {"ORÇAMENTO", "LOCADO", "DEVOLVIDO"};
+            "Locações", "Devoluções", "Relatórios", "Configurações", "Ajuda"};
+    static final String[] NOMES_COLUNAS = {"ORÇAMENTO", "AGENDADOS", "LOCADO", "DEVOLVIDO"};
     static final String[] TITULOS_STATS = {"RESERVAS NA SEMANA", "PAGAMENTOS PENDENTES",
             "ORÇAMENTOS A VENCER", "DEVOLUÇÕES PREVISTAS"};
     static final String[] CRITERIOS_STATS = {
@@ -86,10 +102,10 @@ public class TelaPrincipal extends JFrame {
     private final Runnable aoSair;            // o que fazer ao clicar em "Sair" (voltar para o login)
 
     // ===== Componentes da tela =====
-    private final Coluna[] colunas = new Coluna[3];
+    private final Coluna[] colunas = new Coluna[4];
     private final JLabel[] numerosStats = new JLabel[4];
     private final JButton[] botoesMenu = new JButton[MENU.length];
-    private final JLabel tituloPagina = new JLabel("Painel principal");
+    private final JLabel tituloPagina = rotulo("Painel principal", Font.BOLD, 30);
     private final JLabel tituloJanela = rotulo("Ariel · Conto de Fadas  —  Painel principal", Font.PLAIN, 12);
     private final JLabel lblDiaSemana = rotulo(" ", Font.BOLD, 14);
     private final JLabel lblDataHoje = rotulo(" ", Font.PLAIN, 11);
@@ -112,6 +128,7 @@ public class TelaPrincipal extends JFrame {
     private final Runnable ouvinte = this::atualizarTudo;   // mesma referência no add e no remove
     private int menuSelecionado = 0;
     private String filtro = "";
+    private PainelController.FiltroPeriodo filtroPeriodo = PainelController.FiltroPeriodo.TODOS;
     private Point arrasteJanela;
     private boolean telaCheia = false;          // modo tela cheia (F11)
     private Rectangle limitesAntes;             // tamanho/posição da janela antes de entrar em tela cheia
@@ -174,8 +191,12 @@ public class TelaPrincipal extends JFrame {
         setMinimumSize(new Dimension(980, 620));
         setLocationRelativeTo(null);
 
-        // ESC: só sai da tela cheia. Não fecha o sistema: Esc é apertado sem querer ao cancelar algo num campo
-        getRootPane().registerKeyboardAction(e -> { if (telaCheia) alternarTelaCheia(); },
+        // ESC: volta dos detalhes da locação ou formulário de orçamento para a lista; fora disso, só sai da tela cheia
+        getRootPane().registerKeyboardAction(e -> {
+            if (menuSelecionado == 4 && telaLocacoes != null && telaLocacoes.noDetalhe()) telaLocacoes.voltarParaLista();
+            else if (menuSelecionado == 3 && telaOrcamentos != null && telaOrcamentos.noFormulario()) telaOrcamentos.voltarParaLista();
+            else if (telaCheia) alternarTelaCheia();
+        },
                 KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
                 JComponent.WHEN_IN_FOCUSED_WINDOW);
         // F11: entra/sai da tela cheia (funciona em qualquer tela do sistema)
@@ -185,6 +206,10 @@ public class TelaPrincipal extends JFrame {
         // Ctrl+B: recolhe ou expande o menu lateral
         getRootPane().registerKeyboardAction(e -> alternarMenu(),
                 KeyStroke.getKeyStroke(KeyEvent.VK_B, InputEvent.CTRL_DOWN_MASK),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
+        // Ctrl+Shift+D: alterna entre modo escuro e modo claro
+        getRootPane().registerKeyboardAction(e -> alternarTema(),
+                KeyStroke.getKeyStroke(KeyEvent.VK_D, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK),
                 JComponent.WHEN_IN_FOCUSED_WINDOW);
 
         // Confere a data a cada 30 s: quando o dia vira, tudo é recalculado sozinho
@@ -270,7 +295,7 @@ public class TelaPrincipal extends JFrame {
         telaCatalogo = new TelaCatalogo(this, ctrl, catalogo);
         telaOrcamentos = new TelaOrcamentos(this, ctrl);
         telaRelatorios = new TelaRelatorios(this, relatorios, usuario);
-        telaConfig = new TelaConfiguracoes(usuarios, usuario, this::atualizarUsuario);
+        telaConfig = new TelaConfiguracoes(usuarios, usuario, this::atualizarUsuario, this::alternarTema);
         for (int i = 0; i < MENU.length; i++) {
             JComponent pagina;
             switch (i) {
@@ -282,11 +307,24 @@ public class TelaPrincipal extends JFrame {
                 case 5:  pagina = telaDevolucoes; break;
                 case 6:  pagina = telaRelatorios; break;
                 case 7:  pagina = telaConfig; break;
+                case 8:  pagina = criarTelaAjuda(); break;
                 default: pagina = criarPlaceholder(MENU[i]);       // telas ainda não feitas
             }
             paginas.add(pagina, String.valueOf(i));
         }
         return paginas;
+    }
+
+    private JComponent criarTelaAjuda() {
+        JPanel p = new JPanel(new BorderLayout(0, 16));
+        p.setBackground(Tema.FUNDO);
+        p.setBorder(new EmptyBorder(24, 28, 24, 28));
+        JPanel cab = new JPanel(new BorderLayout());
+        cab.setOpaque(false);
+        cab.add(rotulo("Ajuda · Manual do usuário", Font.BOLD, 30), BorderLayout.WEST);
+        p.add(cab, BorderLayout.NORTH);
+        p.add(new ManualUsuario(), BorderLayout.CENTER);
+        return p;
     }
 
     private JComponent criarPlaceholder(String nome) {
@@ -356,16 +394,32 @@ public class TelaPrincipal extends JFrame {
         fechar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         fechar.setToolTipText("Fechar o sistema");
         fechar.addMouseListener(new MouseAdapter() {
-            public void mouseEntered(MouseEvent e) { fechar.setBackground(Tema.ALERTA); fechar.setForeground(BRANCO); }
+            public void mouseEntered(MouseEvent e) { fechar.setBackground(Tema.ALERTA); fechar.setForeground(Color.WHITE); }
             public void mouseExited(MouseEvent e)  { fechar.setBackground(BORDA_CLARA); fechar.setForeground(PRETO); }
         });
         fechar.addActionListener(e -> fecharSistema());
+        // botão de alternar tema (claro / escuro)
+        JButton btnTema = new JButton(Tema.iconeTema());
+        btnTema.setFocusPainted(false);
+        btnTema.setContentAreaFilled(false);
+        btnTema.setOpaque(true);
+        btnTema.setBackground(BORDA_CLARA);
+        btnTema.setForeground(Tema.PRIMARIA_ESCURA);
+        btnTema.setBorder(new EmptyBorder(2, 12, 2, 12));
+        btnTema.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btnTema.setToolTipText((Tema.ehEscuro() ? "Modo claro" : "Modo escuro") + " (Ctrl+Shift+D)");
+        btnTema.addMouseListener(new MouseAdapter() {
+            public void mouseEntered(MouseEvent e) { btnTema.setBackground(CINZA_SEL); }
+            public void mouseExited(MouseEvent e)  { btnTema.setBackground(BORDA_CLARA); }
+        });
+        btnTema.addActionListener(e -> alternarTema());
         // botão de minimizar (ao lado dos outros)
         JButton minimizar = new JButton(new IconeMinimizar());
         minimizar.setFocusPainted(false);
         minimizar.setContentAreaFilled(false);
         minimizar.setOpaque(true);
         minimizar.setBackground(BORDA_CLARA);
+        minimizar.setForeground(PRETO);
         minimizar.setBorder(new EmptyBorder(2, 12, 2, 12));
         minimizar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         minimizar.setToolTipText("Minimizar");
@@ -380,6 +434,7 @@ public class TelaPrincipal extends JFrame {
         btnTelaCheia.setContentAreaFilled(false);
         btnTelaCheia.setOpaque(true);
         btnTelaCheia.setBackground(BORDA_CLARA);
+        btnTelaCheia.setForeground(PRETO);
         btnTelaCheia.setBorder(new EmptyBorder(2, 12, 2, 12));
         btnTelaCheia.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btnTelaCheia.setToolTipText("Tela cheia (F11)");
@@ -390,6 +445,7 @@ public class TelaPrincipal extends JFrame {
         btnTelaCheia.addActionListener(e -> alternarTelaCheia());
         JPanel botoesJanela = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         botoesJanela.setOpaque(false);
+        botoesJanela.add(btnTema);
         botoesJanela.add(minimizar);
         botoesJanela.add(btnTelaCheia);
         botoesJanela.add(fechar);
@@ -443,6 +499,30 @@ public class TelaPrincipal extends JFrame {
     }
 
     boolean emTelaCheia() { return telaCheia; }
+
+    /** Alterna entre modo claro e modo escuro reconstruindo a janela na mesma página e posição. */
+    void alternarTema() {
+        if (!podeDescartarAlteracoes()) return;
+        int paginaAtual = menuSelecionado;
+        boolean recolhidoAntes = menuRecolhido;
+        boolean cheiaAntes = telaCheia;
+        Rectangle boundsAntes = getBounds();
+        Rectangle limitesSalvos = limitesAntes;
+
+        Tema.alternar();
+        TelaPrincipal nova = new TelaPrincipal(ctrl, usuarios, usuario, aoSair);
+        if (cheiaAntes) {
+            nova.limitesAntes = limitesSalvos;
+            nova.alternarTelaCheia();
+        } else {
+            nova.setBounds(boundsAntes);
+        }
+        if (recolhidoAntes) nova.alternarMenu();
+        if (paginaAtual != 0) nova.mostrarPagina(paginaAtual);
+        nova.setVisible(true);
+        nova.toFront();
+        dispose();
+    }
 
     /** Seta das caixas de seleção. */
     private static class IconeSeta implements Icon {
@@ -542,7 +622,7 @@ public class TelaPrincipal extends JFrame {
         ((Tema.Botao) btnRecolher).raio = 8;
         btnRecolher.setBackground(Tema.ROSA_CLARO);
         btnRecolher.setForeground(Tema.PRIMARIA_ESCURA);
-        btnRecolher.setIcon(new IconeMenu(9));
+        btnRecolher.setIcon(new IconeMenu(10));
         btnRecolher.setPreferredSize(new Dimension(32, 32));
         btnRecolher.setBorder(new EmptyBorder(0, 0, 0, 0));
         btnRecolher.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
@@ -559,16 +639,16 @@ public class TelaPrincipal extends JFrame {
         JPanel topo = new JPanel(new BorderLayout());          // logo + nome, centralizados na barra lateral
         topo.setOpaque(false);
         topo.setAlignmentX(Component.LEFT_ALIGNMENT);
-        topo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 145));
-        marcaLogo = new JLabel(Logo.icone(96), SwingConstants.CENTER);
+        topo.setMaximumSize(new Dimension(Integer.MAX_VALUE, 112));
+        marcaLogo = new JLabel(Logo.icone(80), SwingConstants.CENTER);
         topo.add(marcaLogo, BorderLayout.CENTER);
         subLogo = new JLabel("CONTO DE FADAS", SwingConstants.CENTER);
         subLogo.setFont(Tema.fonte(Font.PLAIN, 10));
         subLogo.setForeground(Tema.TEXTO_SUAVE);
-        subLogo.setBorder(new EmptyBorder(6, 0, 0, 0));
+        subLogo.setBorder(new EmptyBorder(4, 0, 0, 0));
         topo.add(subLogo, BorderLayout.SOUTH);
         sidebar.add(topo);
-        sidebar.add(Box.createVerticalStrut(18));
+        sidebar.add(Box.createVerticalStrut(10));
 
         for (int i = 0; i < MENU.length; i++) {
             final int idx = i;
@@ -582,8 +662,8 @@ public class TelaPrincipal extends JFrame {
             b.setToolTipText(MENU[i]);
             b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             b.setAlignmentX(Component.LEFT_ALIGNMENT);
-            b.setMaximumSize(new Dimension(Integer.MAX_VALUE, Tema.ALTURA));
-            b.setPreferredSize(new Dimension(160, Tema.ALTURA));
+            b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
+            b.setPreferredSize(new Dimension(160, 34));
             b.addMouseListener(new MouseAdapter() {
                 public void mouseEntered(MouseEvent e) { estiloMenu(idx, true); }
                 public void mouseExited(MouseEvent e)  { estiloMenu(idx, false); }
@@ -591,7 +671,7 @@ public class TelaPrincipal extends JFrame {
             b.addActionListener(e -> mostrarPagina(idx));
             botoesMenu[i] = b;
             sidebar.add(b);
-            sidebar.add(Box.createVerticalStrut(4));
+            sidebar.add(Box.createVerticalStrut(2));
         }
         for (int k = 0; k < MENU.length; k++) estiloMenu(k, false);
         sidebar.add(Box.createVerticalGlue());
@@ -621,7 +701,7 @@ public class TelaPrincipal extends JFrame {
         logado.setBorder(new EmptyBorder(0, 2, 6, 0));
         sidebar.add(logado);
         btnSair = botaoCinza("Sair", 12);
-        btnSair.setIcon(new IconeMenu(8));
+        btnSair.setIcon(new IconeMenu(9));
         btnSair.setIconTextGap(8);
         btnSair.setToolTipText("Sair do sistema");
         btnSair.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -641,20 +721,20 @@ public class TelaPrincipal extends JFrame {
                 new MatteBorder(0, 0, 0, 2, Tema.BORDA_MEDIA),
                 new EmptyBorder(12, menuRecolhido ? 10 : 12, 12, menuRecolhido ? 10 : 12)));
 
-        btnRecolher.setIcon(new IconeMenu(menuRecolhido ? 10 : 9));
+        btnRecolher.setIcon(new IconeMenu(menuRecolhido ? 11 : 10));
         btnRecolher.setToolTipText(menuRecolhido ? "Expandir menu (Ctrl+B)" : "Recolher menu (Ctrl+B)");
         Container barraTopo = btnRecolher.getParent();
         barraTopo.remove(btnRecolher);
         barraTopo.add(btnRecolher, menuRecolhido ? BorderLayout.CENTER : BorderLayout.EAST);
 
-        marcaLogo.setIcon(Logo.icone(menuRecolhido ? 42 : 96));
+        marcaLogo.setIcon(Logo.icone(menuRecolhido ? 42 : 80));
         subLogo.setVisible(!menuRecolhido);
 
         for (int i = 0; i < MENU.length; i++) {
             JButton b = botoesMenu[i];
             b.setText(menuRecolhido ? "" : MENU[i]);
             b.setHorizontalAlignment(menuRecolhido ? SwingConstants.CENTER : SwingConstants.LEFT);
-            b.setPreferredSize(new Dimension(menuRecolhido ? 44 : 160, Tema.ALTURA));
+            b.setPreferredSize(new Dimension(menuRecolhido ? 44 : 160, 34));
             estiloMenu(i, false);
         }
 
@@ -750,7 +830,13 @@ public class TelaPrincipal extends JFrame {
                     g.fillOval(x + 9, y + 6, 4, 4);
                     g.fillOval(x + 5, y + 10, 4, 4);
                     break;
-                case 8: // Sair (porta + seta)
+                case 8: // Ajuda (círculo com ?)
+                    g.drawOval(x + 1, y + 1, 14, 14);
+                    g.drawArc(x + 5, y + 4, 6, 4, 180, -230);
+                    g.drawLine(x + 8, y + 8, x + 8, y + 10);
+                    g.fillOval(x + 7, y + 12, 2, 2);
+                    break;
+                case 9: // Sair (porta + seta)
                     g.drawLine(x + 7, y + 2, x + 3, y + 2);
                     g.drawLine(x + 3, y + 2, x + 3, y + 14);
                     g.drawLine(x + 3, y + 14, x + 7, y + 14);
@@ -758,7 +844,7 @@ public class TelaPrincipal extends JFrame {
                     g.drawLine(x + 11, y + 5, x + 14, y + 8);
                     g.drawLine(x + 11, y + 11, x + 14, y + 8);
                     break;
-                case 9: // Recolher («)
+                case 10: // Recolher («)
                     g.drawLine(x + 7, y + 4, x + 3, y + 8);
                     g.drawLine(x + 3, y + 8, x + 7, y + 12);
                     g.drawLine(x + 12, y + 4, x + 8, y + 8);
@@ -803,6 +889,16 @@ public class TelaPrincipal extends JFrame {
         });
         direita.add(busca);
 
+        JComboBox<PainelController.FiltroPeriodo> cbPeriodo = new JComboBox<>(PainelController.FiltroPeriodo.values());
+        estilizarCombo(cbPeriodo);
+        cbPeriodo.setPreferredSize(new Dimension(180, Tema.ALTURA));
+        cbPeriodo.setToolTipText("Filtrar todas as colunas do painel por dia, semana, mês ou todos");
+        cbPeriodo.addActionListener(e -> {
+            filtroPeriodo = (PainelController.FiltroPeriodo) cbPeriodo.getSelectedItem();
+            for (Coluna c : colunas) if (c != null) c.atualizar();
+        });
+        direita.add(cbPeriodo);
+
         JButton novo = botaoPrimario("+ Novo orçamento", 13);
         novo.addActionListener(e -> novoOrcamento());
         direita.add(novo);
@@ -822,7 +918,7 @@ public class TelaPrincipal extends JFrame {
         // dica
         JPanel dica = new JPanel(new BorderLayout());
         dica.setOpaque(false);
-        JLabel esq = rotulo("Arraste o cartão para outra coluna: Orçamento → Locado → Devolvido", Font.PLAIN, 12);
+        JLabel esq = rotulo("Arraste o cartão para outra coluna: Orçamento → Agendados → Locado → Devolvido", Font.PLAIN, 12);
         JLabel dir = rotulo("Clique no cartão para abrir", Font.PLAIN, 12);
         esq.setForeground(CINZA_TEXTO);
         dir.setForeground(CINZA_TEXTO);
@@ -834,10 +930,10 @@ public class TelaPrincipal extends JFrame {
 
         area.add(topo, BorderLayout.NORTH);
 
-        // colunas (GridLayout 1x3)
-        JPanel grade = new JPanel(new GridLayout(1, 3, 16, 0));
+        // colunas (GridLayout 1x4: Orçamento | Agendados | Locado | Devolvido)
+        JPanel grade = new JPanel(new GridLayout(1, 4, 12, 0));
         grade.setOpaque(false);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             colunas[i] = new Coluna(i);
             grade.add(colunas[i]);
         }
@@ -1162,7 +1258,7 @@ public class TelaPrincipal extends JFrame {
         Tema.Botao b = new Tema.Botao(texto);
         b.setFont(Tema.fonte(Font.BOLD, Math.max(tam, 13)));
         b.setBackground(Tema.PRIMARIA);
-        b.setForeground(BRANCO);
+        b.setForeground(Color.WHITE);
         b.setBorder(new EmptyBorder(0, 16, 0, 16));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         b.addMouseListener(new MouseAdapter() {
@@ -1242,8 +1338,13 @@ public class TelaPrincipal extends JFrame {
         });
         // o texto escolhido é pintado com a cor de fundo da lista do popup (cinza padrão): deixamos igual ao resto
         Object popup = cb.getAccessibleContext().getAccessibleChild(0);
-        if (popup instanceof javax.swing.plaf.basic.ComboPopup)
-            ((javax.swing.plaf.basic.ComboPopup) popup).getList().setBackground(BRANCO);
+        if (popup instanceof javax.swing.plaf.basic.ComboPopup) {
+            JList<?> listaPopup = ((javax.swing.plaf.basic.ComboPopup) popup).getList();
+            listaPopup.setBackground(BRANCO);
+            listaPopup.setForeground(PRETO);
+            listaPopup.setSelectionBackground(Tema.PRIMARIA);
+            listaPopup.setSelectionForeground(Color.WHITE);
+        }
         cb.setFont(Tema.fonte(Font.PLAIN, 13));
         cb.setBackground(BRANCO);
         cb.setForeground(PRETO);
@@ -1258,7 +1359,7 @@ public class TelaPrincipal extends JFrame {
                 l.setOpaque(true);
                 l.setBorder(new EmptyBorder(4, 10, 4, 10));
                 l.setBackground(realce ? Tema.PRIMARIA : BRANCO);
-                l.setForeground(realce ? BRANCO : PRETO);
+                l.setForeground(realce ? Color.WHITE : PRETO);
                 return l;
             }
         });
@@ -1270,11 +1371,12 @@ public class TelaPrincipal extends JFrame {
 
 
     // ================= Coluna =================
-    /** Uma coluna do painel (Orçamento / Locado / Devolvido). Só desenha: quem está nela vem do controller. */
+    /** Uma coluna do painel (Orçamento / Agendados / Locado / Devolvido). Só desenha: quem está nela vem do controller. */
     class Coluna extends Tema.Painel {
+        final int indice;
         final Etapa etapa;
         final List<Card> lista = new ArrayList<>();
-        final JPanel corpo = new JPanel();
+        final TelaClientes.PainelRolavel corpo = new TelaClientes.PainelRolavel();
         final JLabel contador = rotulo("00", Font.BOLD, 12);
         final Tema.Painel zonaSoltar = new Tema.Painel(new GridBagLayout(), new Color(0, 0, 0, 0), null, 12);
         boolean mostrarZona = false;
@@ -1282,26 +1384,28 @@ public class TelaPrincipal extends JFrame {
 
         Coluna(int i) {
             super(new BorderLayout(), CINZA_COL, Tema.BORDA, 16);
-            this.etapa = Etapa.values()[i];
-            faixa = Tema.corEtapa(etapa);                     // faixa em degradê no topo: lilás, azul, turquesa
+            setMinimumSize(new Dimension(0, 0));
+            this.indice = i;
+            this.etapa = i <= 1 ? Etapa.ORCAMENTO : i == 2 ? Etapa.LOCADO : Etapa.DEVOLVIDO;
+            faixa = i == 0 ? Tema.ORCAMENTO : i == 1 ? Tema.AGENDADO : i == 2 ? Tema.LOCADO : Tema.DEVOLVIDO;
 
-            JPanel cab = new JPanel(new BorderLayout());
+            JPanel cab = new JPanel(new BorderLayout(6, 0));
             cab.setOpaque(false);
-            cab.setBorder(new EmptyBorder(16, 14, 6, 14));
+            cab.setBorder(new EmptyBorder(14, 12, 6, 12));
             JLabel nomeCol = rotulo(NOMES_COLUNAS[i], Font.BOLD, 12);
-            cab.add(nomeCol, BorderLayout.WEST);
+            cab.add(nomeCol, BorderLayout.CENTER);
             contador.setHorizontalAlignment(SwingConstants.CENTER);
             contador.setOpaque(false);
             contador.setForeground(PRETO);
             JPanel pilula = new Tema.Painel(new BorderLayout(), BRANCO, Tema.BORDA, 11);
-            pilula.setBorder(new EmptyBorder(2, 10, 2, 10));
+            pilula.setBorder(new EmptyBorder(2, 8, 2, 8));
             pilula.add(contador, BorderLayout.CENTER);
             cab.add(pilula, BorderLayout.EAST);
             add(cab, BorderLayout.NORTH);
 
             corpo.setLayout(new BoxLayout(corpo, BoxLayout.Y_AXIS));
             corpo.setOpaque(false);
-            corpo.setBorder(new EmptyBorder(4, 10, 10, 10));
+            corpo.setBorder(new EmptyBorder(4, 8, 10, 8));
             JScrollPane rolagem = new JScrollPane(corpo,
                     ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
                     ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
@@ -1312,9 +1416,10 @@ public class TelaPrincipal extends JFrame {
             add(rolagem, BorderLayout.CENTER);
 
             String msg = i == 0 ? "Arraste para trás não é permitido"
-                    : i == 1 ? "Solte aqui para registrar retirada / entrega"
+                    : i == 1 ? "Solte aqui para registrar entrada e agendar"
+                    : i == 2 ? "Solte aqui para registrar retirada / entrega"
                     : "Solte aqui para registrar devolução";
-            JLabel m = rotulo(msg, Font.BOLD, 12);
+            JLabel m = rotulo("<html><div style='text-align:center'>" + msg + "</div></html>", Font.BOLD, 12);
             m.setForeground(Tema.PRIMARIA);
             zonaSoltar.add(m);
             zonaSoltar.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -1323,11 +1428,19 @@ public class TelaPrincipal extends JFrame {
             zonaSoltar.setBorder(new DashedBorder(Tema.PRIMARIA, 2));
         }
 
-        /** Remonta a coluna a partir do que o controller diz que está nesta etapa. */
+        private List<Locacao> itensDaColuna() {
+            if (indice == 0) return ctrl.orcamentosSemEntrada(filtroPeriodo);
+            if (indice == 1) return ctrl.agendados(filtroPeriodo);
+            if (indice == 2) return ctrl.locadosNoPeriodo(filtroPeriodo);
+            return ctrl.devolvidosNoPeriodo(filtroPeriodo);
+        }
+
+        /** Remonta a coluna a partir do que o controller diz que está nesta coluna. */
         void atualizar() {
             corpo.removeAll();
             lista.clear();
-            for (Locacao l : ctrl.doPainel(etapa)) {
+            List<Locacao> itens = itensDaColuna();
+            for (Locacao l : itens) {
                 Card c = cartaoDe(l);
                 if (!filtro.isEmpty() && !c.textoBusca().contains(filtro)) continue;
                 lista.add(c);
@@ -1336,12 +1449,12 @@ public class TelaPrincipal extends JFrame {
                 corpo.add(Box.createVerticalStrut(10));
             }
             if (mostrarZona) {
-                        zonaSoltar.setBackground(zonaAtiva ? Tema.SELECAO : new Color(0, 0, 0, 0));
+                zonaSoltar.setBackground(zonaAtiva ? Tema.SELECAO : new Color(0, 0, 0, 0));
                 zonaSoltar.setBorder(new DashedBorder(Tema.PRIMARIA, zonaAtiva ? 3 : 2));
                 corpo.add(zonaSoltar);
             }
             corpo.add(Box.createVerticalGlue());
-            contador.setText(dois(ctrl.doPainel(etapa).size()));
+            contador.setText(dois(itens.size()));
             corpo.revalidate();
             corpo.repaint();
             repaint();
@@ -1390,40 +1503,64 @@ public class TelaPrincipal extends JFrame {
         void construir() {
             removeAll();
             setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+            setMinimumSize(new Dimension(0, 0));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
             estilo();
 
-            // linha 1: alça + título (esquerda) e botão Excluir (direita)
-            JPanel l1 = new JPanel(new BorderLayout());
+            // linha 1: alça (WEST) + título com reticências automáticas (CENTER) + botão Excluir (EAST)
+            JPanel l1 = new JPanel(new BorderLayout(4, 0));
             l1.setOpaque(false);
             l1.setAlignmentX(Component.LEFT_ALIGNMENT);
-            JPanel titulo = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-            titulo.setOpaque(false);
             JLabel grip = new JLabel(new IconeAlca());
-            grip.setBorder(new EmptyBorder(0, 0, 0, 4));
-            titulo.add(grip);
-            titulo.add(rotulo(titulo(), Font.BOLD, 13));
-            l1.add(titulo, BorderLayout.WEST);
-            l1.add(criarBotaoExcluir(), BorderLayout.EAST);
+            JLabel lblTitulo = rotulo(titulo(), Font.BOLD, 12);
+            lblTitulo.setToolTipText(loc.codigo() + " · " + loc.cliente.nome);
+            l1.add(grip, BorderLayout.WEST);
+            l1.add(lblTitulo, BorderLayout.CENTER);
+            if (loc.etapa != Etapa.DEVOLVIDO) l1.add(criarBotaoExcluir(), BorderLayout.EAST);
+            l1.setMaximumSize(new Dimension(Integer.MAX_VALUE, Math.max(l1.getPreferredSize().height, 26)));
 
-            JPanel l2 = linha(18);
-            l2.add(rotulo(info(), Font.PLAIN, 11));
+            // linha 2: datas / valor em BorderLayout para nunca estourar a largura do card
+            JPanel l2 = new JPanel(new BorderLayout());
+            l2.setOpaque(false);
+            l2.setAlignmentX(Component.LEFT_ALIGNMENT);
+            JLabel lblInfo = rotulo(info(), Font.PLAIN, 11);
+            lblInfo.setForeground(Tema.TEXTO_MEDIO);
+            lblInfo.setToolTipText(info());
+            l2.add(lblInfo, BorderLayout.CENTER);
+            l2.setMaximumSize(new Dimension(Integer.MAX_VALUE, lblInfo.getPreferredSize().height + 2));
 
-            JPanel l3 = linha(18);
+            // linha 3: selo em pílula responsivo (nunca estoura a largura da coluna)
             String aviso = ctrl.aviso(loc);
             boolean urg = ctrl.urgente(loc);
-            // selo em pílula (DESIGN.md 3.5): urgente = exige ação hoje; neutro = resolvido; normal = em andamento
             boolean resolvido = loc.etapa == Etapa.DEVOLVIDO || (loc.etapa == Etapa.LOCADO && !loc.temSaldo())
                     || (loc.etapa == Etapa.ORCAMENTO && loc.temEntrada());
-            l3.add(urg ? Tema.Selo.urgente(aviso) : resolvido ? Tema.Selo.neutro(aviso) : Tema.Selo.normal(aviso));
+            Tema.Selo selo = urg ? Tema.Selo.urgente(aviso) : resolvido ? Tema.Selo.neutro(aviso) : Tema.Selo.normal(aviso);
+            selo.setFont(Tema.fonte(Font.BOLD, 11));
+            selo.setBorder(new EmptyBorder(3, 8, 3, 8));
+            selo.setToolTipText(aviso);
+            JPanel l3 = new JPanel(new BorderLayout()) {
+                @Override public void doLayout() {
+                    int maxW = Math.max(0, getWidth());
+                    Dimension d = selo.getPreferredSize();
+                    selo.setBounds(0, 0, Math.min(d.width, maxW), getHeight());
+                }
+            };
+            l3.setOpaque(false);
+            l3.setAlignmentX(Component.LEFT_ALIGNMENT);
+            l3.add(selo);
+            int altSelo = selo.getPreferredSize().height;
+            l3.setPreferredSize(new Dimension(10, altSelo));
+            l3.setMaximumSize(new Dimension(Integer.MAX_VALUE, altSelo));
 
             add(l1);
-            add(Box.createVerticalStrut(2));
+            add(Box.createVerticalStrut(4));
             add(l2);
-            add(Box.createVerticalStrut(5));
+            add(Box.createVerticalStrut(6));
             add(l3);
 
-            setMaximumSize(new Dimension(Integer.MAX_VALUE, getPreferredSize().height));
+            int altCard = getPreferredSize().height;
+            setPreferredSize(new Dimension(10, altCard));
+            setMaximumSize(new Dimension(Integer.MAX_VALUE, altCard));
             revalidate();
         }
 
@@ -1467,14 +1604,21 @@ public class TelaPrincipal extends JFrame {
                 setBackground(BRANCO);
                 borda = Tema.BORDA;
             }
-            setBorder(new EmptyBorder(11, 13, 14, 13));
+            setBorder(new EmptyBorder(10, 10, 12, 10));
             repaint();
+        }
+
+        /** Coluna em que este cartão está agora (0 = Orçamento, 1 = Agendados, 2 = Locado, 3 = Devolvido). */
+        int colunaAtual() {
+            if (loc.etapa == Etapa.ORCAMENTO) return loc.temEntrada() ? 1 : 0;
+            return loc.etapa == Etapa.LOCADO ? 2 : 3;
         }
 
         /** Coluna (diferente da atual) que está sob o ponto, em coordenadas da camada de arraste. */
         Coluna colunaSob(Point pg) {
+            int atual = colunaAtual();
             for (Coluna c : colunas) {
-                if (c.etapa != loc.etapa && c.contains(SwingUtilities.convertPoint(vidro, pg, c))) return c;
+                if (c.indice != atual && c.contains(SwingUtilities.convertPoint(vidro, pg, c))) return c;
             }
             return null;
         }
@@ -1520,12 +1664,14 @@ public class TelaPrincipal extends JFrame {
             abrir.addActionListener(x -> abrir());
             JMenuItem cadastro = new JMenuItem("Ver cadastro do cliente");
             cadastro.addActionListener(x -> abrirCadastro(loc.cliente));
-            JMenuItem excluir = new JMenuItem("Excluir do painel");
-            excluir.addActionListener(x -> excluirDoPainel(loc));
             menu.add(abrir);
             menu.add(cadastro);
-            menu.addSeparator();
-            menu.add(excluir);
+            if (loc.etapa != Etapa.DEVOLVIDO) {
+                JMenuItem excluir = new JMenuItem("Excluir do painel");
+                excluir.addActionListener(x -> excluirDoPainel(loc));
+                menu.addSeparator();
+                menu.add(excluir);
+            }
             menu.show(e.getComponent(), e.getX(), e.getY());
         }
 
@@ -1542,8 +1688,9 @@ public class TelaPrincipal extends JFrame {
             vidro.setVisible(true);
             arrastando = true;
             estilo();
+            int atual = colunaAtual();
             for (Coluna c : colunas) {
-                if (c.etapa == loc.etapa) continue;
+                if (c.indice == atual) continue;
                 c.mostrarZona = true;
                 c.zonaAtiva = false;
                 c.atualizar();
@@ -1556,8 +1703,9 @@ public class TelaPrincipal extends JFrame {
             vidro.posicao = new Point(pg.x - pressionado.x, pg.y - pressionado.y);
             vidro.repaint();
             Coluna alvo = colunaSob(pg);
+            int atual = colunaAtual();
             for (Coluna c : colunas) {
-                if (c.etapa == loc.etapa) continue;
+                if (c.indice == atual) continue;
                 boolean ativa = c == alvo;
                 if (ativa != c.zonaAtiva) {
                     c.zonaAtiva = ativa;
@@ -1570,6 +1718,7 @@ public class TelaPrincipal extends JFrame {
         void finalizarArraste(MouseEvent e) {
             Point pg = SwingUtilities.convertPoint(this, e.getPoint(), vidro);
             Coluna destino = colunaSob(pg);
+            int origem = colunaAtual();
 
             vidro.setVisible(false);
             vidro.imagem = null;
@@ -1580,20 +1729,30 @@ public class TelaPrincipal extends JFrame {
             estilo();
 
             PainelController.Acao acao = null;
+            boolean agendarComEntrada = false;
             RegraNegocioException erro = null;
             if (destino != null) {
-                try {
-                    acao = ctrl.validarMovimento(loc, destino.etapa);
-                } catch (RegraNegocioException ex) {
-                    erro = ex;
+                if (destino.indice == 1 && origem == 0) {
+                    agendarComEntrada = true;
+                } else if (destino.indice <= origem) {
+                    erro = new RegraNegocioException("Uma reserva só avança de etapa (Orçamento → Agendados → Locado → Devolvido).\n"
+                            + "Para desistir, use Excluir (o sinal não é devolvido).");
+                } else {
+                    try {
+                        acao = ctrl.validarMovimento(loc, destino.etapa);
+                    } catch (RegraNegocioException ex) {
+                        erro = ex;
+                    }
                 }
             }
             atualizarTudo();      // limpa as áreas tracejadas
 
             // diálogos depois que o arraste termina por completo
             final PainelController.Acao a = acao;
+            final boolean agendar = agendarComEntrada;
             final RegraNegocioException msg = erro;
             if (msg != null) SwingUtilities.invokeLater(() -> avisarRegra(loc, msg));
+            else if (agendar) SwingUtilities.invokeLater(() -> pagar(loc));
             else if (a == PainelController.Acao.RETIRAR) SwingUtilities.invokeLater(() -> retirar(loc));
             else if (a == PainelController.Acao.DEVOLVER) SwingUtilities.invokeLater(() -> abrirDevolucao(loc));
         }

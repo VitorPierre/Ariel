@@ -5,7 +5,7 @@ public class Usuario {
     private String nome;
     private String login;
     private String senhaHash;
-    private final Perfil perfil;
+    private Perfil perfil;
     /** Id da linha em `Usuario` no banco. null = ainda não foi salvo no MySQL (só existe em memória). Uso exclusivo do DAO. */
     private Integer idUsuario;
 
@@ -29,6 +29,7 @@ public class Usuario {
     public void alterarNome(String nome) { this.nome = nome; }
     public void alterarLogin(String login) { this.login = login; }
     public void alterarSenhaHash(String hash) { this.senhaHash = hash; }
+    public void alterarPerfil(Perfil perfil) { this.perfil = perfil; }
 
     @Override public String toString() { return nome + " (" + login + ")"; }
 }

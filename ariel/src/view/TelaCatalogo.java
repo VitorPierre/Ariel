@@ -195,10 +195,87 @@ public class TelaCatalogo extends JPanel {
     }
 
     private static JScrollPane rolagem(JComponent c) {
-        JScrollPane sp = new JScrollPane(c);
+        JScrollPane sp = new JScrollPane(c, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
         sp.setBorder(null);
         sp.getViewport().setBackground(TelaPrincipal.BRANCO);
+        sp.getVerticalScrollBar().setUnitIncrement(16);
         return sp;
+    }
+
+    private static JTable tabelaResponsiva(AbstractTableModel m) {
+        JTable t = new JTable(m) {
+            @Override
+            public boolean getScrollableTracksViewportWidth() {
+                return getParent() != null && getPreferredSize().width < getParent().getWidth();
+            }
+        };
+        TelaClientes.estilizarTabela(t, 12, 6);
+        t.setFillsViewportHeight(true);
+        return t;
+    }
+
+    private static void configurarColunas(JTable t, int[] minLarg, int[] prefLarg) {
+        for (int i = 0; i < minLarg.length; i++) {
+            javax.swing.table.TableColumn col = t.getColumnModel().getColumn(i);
+            col.setMinWidth(minLarg[i]);
+            col.setPreferredWidth(prefLarg[i]);
+        }
+    }
+
+    private static javax.swing.table.TableCellRenderer renderNome() {
+        return (t, v, sel, foco, lin, col) -> {
+            JLabel l = TelaPrincipal.rotulo(String.valueOf(v), Font.BOLD, 13);
+            l.setOpaque(true);
+            l.setBackground(TelaClientes.corLinha(t, sel, lin));
+            l.setForeground(Tema.TEXTO);
+            l.setBorder(new EmptyBorder(0, TelaClientes.RECUO_TABELA, 0, TelaClientes.RECUO_TABELA));
+            return l;
+        };
+    }
+
+    private static javax.swing.table.TableCellRenderer renderMoeda() {
+        return (t, v, sel, foco, lin, col) -> {
+            JLabel l = TelaPrincipal.rotulo(String.valueOf(v), Font.BOLD, 13);
+            l.setOpaque(true);
+            l.setBackground(TelaClientes.corLinha(t, sel, lin));
+            l.setForeground(Tema.PRIMARIA_ESCURA);
+            l.setBorder(new EmptyBorder(0, TelaClientes.RECUO_TABELA, 0, TelaClientes.RECUO_TABELA));
+            return l;
+        };
+    }
+
+    private static javax.swing.table.TableCellRenderer renderSituacao() {
+        return (t, v, sel, foco, lin, col) -> {
+            JPanel cell = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+            cell.setBackground(TelaClientes.corLinha(t, sel, lin));
+            String txt = String.valueOf(v);
+            cell.add("Ativo".equals(txt) ? Tema.Selo.normal(txt) : Tema.Selo.neutro(txt));
+            return cell;
+        };
+    }
+
+    private static javax.swing.table.TableCellRenderer renderDisponibilidade(Function<Integer, Integer> dispPorLinha) {
+        return (t, v, sel, foco, lin, col) -> {
+            JLabel l = TelaPrincipal.rotulo(String.valueOf(v), Font.BOLD, 13);
+            l.setOpaque(true);
+            l.setBackground(TelaClientes.corLinha(t, sel, lin));
+            int disp = dispPorLinha.apply(lin);
+            l.setForeground(disp <= 0 ? Tema.ERRO : Tema.SUCESSO);
+            l.setBorder(new EmptyBorder(0, TelaClientes.RECUO_TABELA, 0, TelaClientes.RECUO_TABELA));
+            return l;
+        };
+    }
+
+    private static JPanel miniKpi(String titulo, JLabel valor, Color cor) {
+        Tema.Painel card = new Tema.Painel(new BorderLayout(0, 2), Tema.FUNDO, Tema.BORDA_SECAO, Tema.RAIO_CONTROLE);
+        card.setBorder(new EmptyBorder(8, 12, 8, 12));
+        JLabel t = TelaPrincipal.rotulo(titulo, Font.BOLD, 10);
+        t.setForeground(Tema.TEXTO_SUAVE);
+        valor.setForeground(cor);
+        card.add(t, BorderLayout.NORTH);
+        card.add(valor, BorderLayout.CENTER);
+        return card;
     }
 
     private static JScrollPane rolagemSemBorda(JComponent c) {
@@ -248,7 +325,11 @@ public class TelaCatalogo extends JPanel {
         final Modelo<Catalogo.Item> modelo = new Modelo<>(new String[]{"Nome", "Categoria", "Valor", "Disp./Total", "Situação"},
                 p -> new Object[]{p.nome, p.categoria == null ? "-" : p.categoria.nome, TelaPrincipal.moeda(p.preco),
                         cat.disponivelHoje(p) + "/" + p.estoque, situacao(p.ativo)});
-        final JTable tabela = new JTable(modelo);
+        final JTable tabela = tabelaResponsiva(modelo);
+        final JLabel kpiTotal = TelaPrincipal.rotulo("0", Font.BOLD, 17);
+        final JLabel kpiAtivos = TelaPrincipal.rotulo("0", Font.BOLD, 17);
+        final JLabel kpiEstoque = TelaPrincipal.rotulo("0", Font.BOLD, 17);
+        final JLabel kpiIndisp = TelaPrincipal.rotulo("0", Font.BOLD, 17);
         final TelaPrincipal.Campo tfNome = campo("Nome"), tfCor = campo("Cor / material / personagem"),
                 tfPreco = campo("Valor de locação (R$)"), tfTotal = campo("Quantidade total"), tfIndisp = campo("Quantidade indisponível");
         final JComboBox<Catalogo.Categoria> cbCategoria = new JComboBox<>();
@@ -268,9 +349,12 @@ public class TelaCatalogo extends JPanel {
         AbaProdutos() {
             super(new BorderLayout());
             setOpaque(false);
-            TelaClientes.estilizarTabela(tabela, 12, 6);
-            int[] larg = {200, 120, 80, 80, 70};
-            for (int i = 0; i < larg.length; i++) tabela.getColumnModel().getColumn(i).setPreferredWidth(larg[i]);
+            configurarColunas(tabela, new int[]{150, 105, 86, 86, 92}, new int[]{210, 130, 98, 96, 100});
+            tabela.getColumnModel().getColumn(0).setCellRenderer(renderNome());
+            tabela.getColumnModel().getColumn(2).setCellRenderer(renderMoeda());
+            tabela.getColumnModel().getColumn(3).setCellRenderer(renderDisponibilidade(
+                    lin -> lin < modelo.dados.size() ? cat.disponivelHoje(modelo.dados.get(lin)) : 1));
+            tabela.getColumnModel().getColumn(4).setCellRenderer(renderSituacao());
             tabela.getSelectionModel().addListSelectionListener(e -> {
                 if (e.getValueIsAdjusting() || carregando) return;
                 int i = tabela.getSelectedRow();
@@ -278,8 +362,18 @@ public class TelaCatalogo extends JPanel {
                 if (novo != sel && alterado() && !descartarAlteracoes(this)) { restaurarSelecao(tabela, modelo.dados.indexOf(sel), b -> carregando = b); return; }
                 preencher(novo);
             });
-            JPanel lista = Ui.caixa("PRODUTOS", rolagem(tabela));
-            lista.setMinimumSize(new Dimension(300, 200));
+            JPanel kpis = new JPanel(new GridLayout(1, 4, 8, 0));
+            kpis.setOpaque(false);
+            kpis.add(miniKpi("PRODUTOS", kpiTotal, Tema.TEXTO));
+            kpis.add(miniKpi("ATIVOS", kpiAtivos, Tema.PRIMARIA_ESCURA));
+            kpis.add(miniKpi("EM ESTOQUE", kpiEstoque, Tema.SUCESSO));
+            kpis.add(miniKpi("INDISPONÍVEIS", kpiIndisp, Tema.ERRO));
+            JPanel mioloLista = new JPanel(new BorderLayout(0, 10));
+            mioloLista.setOpaque(false);
+            mioloLista.add(kpis, BorderLayout.NORTH);
+            mioloLista.add(rolagem(tabela), BorderLayout.CENTER);
+            JPanel lista = Ui.caixa("PRODUTOS", mioloLista);
+            lista.setMinimumSize(new Dimension(320, 200));
 
             TelaPrincipal.estilizarCombo(cbCategoria);
             cbCategoria.setPreferredSize(new Dimension(100, Tema.ALTURA));
@@ -302,9 +396,19 @@ public class TelaCatalogo extends JPanel {
             int i;
             try {
                 modelo.dados.clear();
-                for (Catalogo.Item p : Catalogo.produtos())
-                    if (q.isEmpty() || (p.nome + " " + p.cor + " " + (p.categoria == null ? "" : p.categoria.nome)).toLowerCase().contains(q))
+                int nAtivos = 0, totEstoque = 0, totIndisp = 0;
+                for (Catalogo.Item p : Catalogo.produtos()) {
+                    if (q.isEmpty() || (p.nome + " " + p.cor + " " + (p.categoria == null ? "" : p.categoria.nome)).toLowerCase().contains(q)) {
                         modelo.dados.add(p);
+                        if (p.ativo) nAtivos++;
+                        totEstoque += p.estoque;
+                        totIndisp += p.indisponivel;
+                    }
+                }
+                kpiTotal.setText(String.valueOf(modelo.dados.size()));
+                kpiAtivos.setText(String.valueOf(nAtivos));
+                kpiEstoque.setText(String.valueOf(totEstoque));
+                kpiIndisp.setText(String.valueOf(totIndisp));
                 modelo.fireTableDataChanged();
                 i = modelo.dados.indexOf(antes);
                 if (i >= 0) tabela.setRowSelectionInterval(i, i);
@@ -448,7 +552,10 @@ public class TelaCatalogo extends JPanel {
         final Modelo<Catalogo.Item> modelo = new Modelo<>(new String[]{"Nome", "Tema", "Preço", "Disp.", "Situação"},
                 p -> new Object[]{p.nome, p.tema == null ? "-" : p.tema.nome, TelaPrincipal.moeda(p.preco),
                         String.valueOf(cat.disponivelHoje(p)), situacao(p.ativo)});
-        final JTable tabela = new JTable(modelo);
+        final JTable tabela = tabelaResponsiva(modelo);
+        final JLabel kpiTotal = TelaPrincipal.rotulo("0", Font.BOLD, 17);
+        final JLabel kpiAtivos = TelaPrincipal.rotulo("0", Font.BOLD, 17);
+        final JLabel kpiDisp = TelaPrincipal.rotulo("0", Font.BOLD, 17);
         final TelaPrincipal.Campo tfNome = campo("Nome do pacote"), tfDesc = campo("Descrição (opcional)"), tfPreco = campo("Preço do pacote (R$)"),
                 tfQtd = campo("Qtd");
         final JComboBox<Catalogo.Tema> cbTema = new JComboBox<>();
@@ -478,9 +585,12 @@ public class TelaCatalogo extends JPanel {
         AbaPacotes() {
             super(new BorderLayout());
             setOpaque(false);
-            TelaClientes.estilizarTabela(tabela, 12, 6);
-            int[] larg = {200, 120, 80, 50, 70};
-            for (int i = 0; i < larg.length; i++) tabela.getColumnModel().getColumn(i).setPreferredWidth(larg[i]);
+            configurarColunas(tabela, new int[]{150, 105, 86, 62, 92}, new int[]{200, 130, 96, 70, 100});
+            tabela.getColumnModel().getColumn(0).setCellRenderer(renderNome());
+            tabela.getColumnModel().getColumn(2).setCellRenderer(renderMoeda());
+            tabela.getColumnModel().getColumn(3).setCellRenderer(renderDisponibilidade(
+                    lin -> lin < modelo.dados.size() ? cat.disponivelHoje(modelo.dados.get(lin)) : 1));
+            tabela.getColumnModel().getColumn(4).setCellRenderer(renderSituacao());
             tabela.getSelectionModel().addListSelectionListener(e -> {
                 if (e.getValueIsAdjusting() || carregando) return;
                 int i = tabela.getSelectedRow();
@@ -488,14 +598,20 @@ public class TelaCatalogo extends JPanel {
                 if (novo != sel && alterado() && !descartarAlteracoes(this)) { restaurarSelecao(tabela, modelo.dados.indexOf(sel), b -> carregando = b); return; }
                 preencher(novo);
             });
+            JPanel kpis = new JPanel(new GridLayout(1, 3, 8, 0));
+            kpis.setOpaque(false);
+            kpis.add(miniKpi("PACOTES", kpiTotal, Tema.TEXTO));
+            kpis.add(miniKpi("ATIVOS", kpiAtivos, Tema.PRIMARIA_ESCURA));
+            kpis.add(miniKpi("DISPONÍVEIS HOJE", kpiDisp, Tema.SUCESSO));
             JLabel dica = TelaPrincipal.rotulo("<html>Pacotes usam o MESMO estoque dos produtos avulsos; cadastrar um pacote não reserva nada.</html>", Font.PLAIN, 11);
             dica.setForeground(TelaPrincipal.CINZA_TEXTO);
-            JPanel esq = new JPanel(new BorderLayout(0, 6));
+            JPanel esq = new JPanel(new BorderLayout(0, 10));
             esq.setOpaque(false);
+            esq.add(kpis, BorderLayout.NORTH);
             esq.add(rolagem(tabela), BorderLayout.CENTER);
             esq.add(dica, BorderLayout.SOUTH);
             JPanel lista = Ui.caixa("PACOTES", esq);
-            lista.setMinimumSize(new Dimension(300, 200));
+            lista.setMinimumSize(new Dimension(320, 200));
 
             TelaPrincipal.estilizarCombo(cbTema);
             TelaPrincipal.estilizarCombo(cbProduto);
@@ -542,9 +658,17 @@ public class TelaCatalogo extends JPanel {
             carregando = true;
             try {
                 modelo.dados.clear();
-                for (Catalogo.Item p : Catalogo.pacotes())
-                    if (q.isEmpty() || (p.nome + " " + p.composicao() + " " + (p.tema == null ? "" : p.tema.nome)).toLowerCase().contains(q))
+                int nAtivos = 0, nDisp = 0;
+                for (Catalogo.Item p : Catalogo.pacotes()) {
+                    if (q.isEmpty() || (p.nome + " " + p.composicao() + " " + (p.tema == null ? "" : p.tema.nome)).toLowerCase().contains(q)) {
                         modelo.dados.add(p);
+                        if (p.ativo) nAtivos++;
+                        if (p.ativo && cat.disponivelHoje(p) > 0) nDisp++;
+                    }
+                }
+                kpiTotal.setText(String.valueOf(modelo.dados.size()));
+                kpiAtivos.setText(String.valueOf(nAtivos));
+                kpiDisp.setText(String.valueOf(nDisp));
                 modelo.fireTableDataChanged();
                 int i = modelo.dados.indexOf(antes);
                 if (i >= 0) tabela.setRowSelectionInterval(i, i);
@@ -660,6 +784,7 @@ public class TelaCatalogo extends JPanel {
         final List<Object> dados = new ArrayList<>();
         final AbstractTableModel modelo;
         final JTable tabela;
+        final JLabel lblResumo = TelaPrincipal.rotulo(" ", Font.PLAIN, 12);
         final TelaPrincipal.Campo tfNome, tfDesc, tfValor;
         final JLabel msg = TelaPrincipal.rotulo(" ", Font.BOLD, 12);
         final JButton salvar = Ui.botaoPreto("Salvar", 13), inativar = TelaPrincipal.botaoCinza("Inativar", 13),
@@ -693,8 +818,17 @@ public class TelaCatalogo extends JPanel {
                     return situacao(cad.ativo(o));
                 }
             };
-            tabela = new JTable(modelo);
-            TelaClientes.estilizarTabela(tabela, 12, 6);
+            tabela = tabelaResponsiva(modelo);
+            if (temValor) {
+                configurarColunas(tabela, new int[]{130, 140, 86, 92}, new int[]{170, 210, 98, 100});
+                tabela.getColumnModel().getColumn(2).setCellRenderer(renderMoeda());
+                tabela.getColumnModel().getColumn(3).setCellRenderer(renderSituacao());
+            } else {
+                configurarColunas(tabela, new int[]{120, 130, 90}, new int[]{150, 190, 98});
+                tabela.getColumnModel().getColumn(2).setCellRenderer(renderSituacao());
+            }
+            tabela.getColumnModel().getColumn(0).setCellRenderer(renderNome());
+            lblResumo.setForeground(Tema.TEXTO_SUAVE);
             tabela.getSelectionModel().addListSelectionListener(e -> {
                 if (e.getValueIsAdjusting() || carregando) return;
                 int i = tabela.getSelectedRow();
@@ -714,19 +848,23 @@ public class TelaCatalogo extends JPanel {
             form.add(msg);
             JPanel f = coluna(form.toArray(new JComponent[0]));
 
+            JPanel blocoTabela = new JPanel(new BorderLayout(0, 6));
+            blocoTabela.setOpaque(false);
+            blocoTabela.add(lblResumo, BorderLayout.NORTH);
+            blocoTabela.add(rolagem(tabela), BorderLayout.CENTER);
+
             if (ladoALado) {
-                JPanel lista = Ui.caixa(titulo, rolagem(tabela));
-                lista.setMinimumSize(new Dimension(300, 200));
+                JPanel lista = Ui.caixa(titulo, blocoTabela);
+                lista.setMinimumSize(new Dimension(320, 200));
                 JPanel lateral = Ui.caixa("DETALHE DO " + rotulo.toUpperCase(), rolagemSemBorda(f));
                 lateral.setPreferredSize(new Dimension(350, 100));
                 lateral.setMinimumSize(new Dimension(300, 200));
                 add(Ui.divisor(lista, lateral, 0.58), BorderLayout.CENTER);
             } else {
-                JScrollPane spTab = rolagem(tabela);
-                spTab.setMinimumSize(new Dimension(200, 120));
+                blocoTabela.setMinimumSize(new Dimension(200, 130));
                 JPanel meio = new JPanel(new BorderLayout(0, 10));
                 meio.setOpaque(false);
-                meio.add(spTab, BorderLayout.CENTER);
+                meio.add(blocoTabela, BorderLayout.CENTER);
                 meio.add(f, BorderLayout.SOUTH);
                 add(Ui.caixa(titulo, meio), BorderLayout.CENTER);
             }
@@ -738,8 +876,14 @@ public class TelaCatalogo extends JPanel {
             carregando = true;
             try {
                 dados.clear();
-                for (Object o : cad.lista())
-                    if (q.isEmpty() || (cad.nome(o) + " " + cad.descricao(o)).toLowerCase().contains(q)) dados.add(o);
+                int nAtivos = 0;
+                for (Object o : cad.lista()) {
+                    if (q.isEmpty() || (cad.nome(o) + " " + cad.descricao(o)).toLowerCase().contains(q)) {
+                        dados.add(o);
+                        if (cad.ativo(o)) nAtivos++;
+                    }
+                }
+                lblResumo.setText(dados.size() + " registro(s) · " + nAtivos + " ativo(s)");
                 modelo.fireTableDataChanged();
                 int i = dados.indexOf(antes);
                 if (i >= 0) tabela.setRowSelectionInterval(i, i);

@@ -22,6 +22,7 @@ public class TelaConfiguracoes extends JPanel {
     private final UsuarioController ctrl;
     private final Usuario eu;                 // usuário logado
     private final Runnable aoAlterarMeusDados;
+    private final Runnable aoAlternarTema;
 
     // ----- meus dados -----
     private final TelaPrincipal.Campo tfNome = new TelaPrincipal.Campo("Nome", 13);
@@ -31,54 +32,41 @@ public class TelaConfiguracoes extends JPanel {
     private final CampoSenha pfConfirma = new CampoSenha("", 13);
     private final JLabel msgMeus = TelaPrincipal.rotulo(" ", Font.BOLD, 12);
 
-    // ----- novo usuário (administrador) -----
+    // ----- gestão de usuários (somente administrador) -----
+    private final JLabel lblFormUsuario = tituloSecao("NOVO USUÁRIO");
+    private final JLabel dicaSenhaUsuario = TelaPrincipal.rotulo(" ", Font.PLAIN, 12);
     private final TelaPrincipal.Campo tfNovoNome = new TelaPrincipal.Campo("Nome e sobrenome", 13);
     private final TelaPrincipal.Campo tfNovoLogin = new TelaPrincipal.Campo("login", 13);
     private final JComboBox<Perfil> cbPerfil = new JComboBox<>(Perfil.values());
     private final CampoSenha pfNovaSenha = new CampoSenha("", 13);
     private final CampoSenha pfNovaConfirma = new CampoSenha("", 13);
     private final JLabel msgNovo = TelaPrincipal.rotulo(" ", Font.BOLD, 12);
+    private final JButton btnSalvarUsuario = TelaPrincipal.botaoCinza("+ Criar usuário", 13);
+    private final JButton btnNovoUsuario = TelaPrincipal.botaoNeutro("+ Novo usuário", 13);
     private final List<Usuario> lista = new ArrayList<>();
     private final ModeloUsuarios modelo = new ModeloUsuarios();
+    private JTable tabelaUsuarios;
+    private Usuario usuarioEditando;
+    private boolean atualizandoTabela = false;
 
     public TelaConfiguracoes(UsuarioController ctrl, Usuario eu, Runnable aoAlterarMeusDados) {
+        this(ctrl, eu, aoAlterarMeusDados, null);
+    }
+
+    public TelaConfiguracoes(UsuarioController ctrl, Usuario eu, Runnable aoAlterarMeusDados, Runnable aoAlternarTema) {
         super(new BorderLayout());
         this.ctrl = ctrl;
         this.eu = eu;
         this.aoAlterarMeusDados = aoAlterarMeusDados;
+        this.aoAlternarTema = aoAlternarTema;
         setBackground(Tema.FUNDO);
         setBorder(new EmptyBorder(24, 28, 24, 28));
 
         JPanel cab = new JPanel(new BorderLayout());
         cab.setOpaque(false);
-        cab.setBorder(new EmptyBorder(0, 0, 10, 0));
+        cab.setBorder(new EmptyBorder(0, 0, 16, 0));
         cab.add(TelaPrincipal.rotulo("Configurações", Font.BOLD, 30), BorderLayout.WEST);
-
-        // ----- abas: Conta e usuários | Manual do usuário -----
-        CardLayout cartas = new CardLayout();
-        JPanel abas = new JPanel(cartas);
-        abas.setOpaque(false);
-
-        JToggleButton btnConta = Ui.botaoEscolha("Conta e usuários");
-        JToggleButton btnManual = Ui.botaoEscolha("Manual do usuário");
-        ButtonGroup grupo = new ButtonGroup();
-        grupo.add(btnConta);
-        grupo.add(btnManual);
-        btnConta.setSelected(true);
-        btnConta.addActionListener(e -> cartas.show(abas, "conta"));
-        btnManual.addActionListener(e -> cartas.show(abas, "manual"));
-
-        JPanel barraAbas = new JPanel(new Ui.WrapLayout(FlowLayout.LEFT, 8, 6));
-        barraAbas.setOpaque(false);
-        barraAbas.setBorder(new EmptyBorder(4, -8, 12, 0));
-        barraAbas.add(btnConta);
-        barraAbas.add(btnManual);
-
-        JPanel topo = new JPanel(new BorderLayout());
-        topo.setOpaque(false);
-        topo.add(cab, BorderLayout.NORTH);
-        topo.add(barraAbas, BorderLayout.SOUTH);
-        add(topo, BorderLayout.NORTH);
+        add(cab, BorderLayout.NORTH);
 
         // administrador vê duas colunas (meus dados + usuários); funcionário vê só "meus dados"
         JPanel corpo = new JPanel(new GridLayout(1, eu.ehAdmin() ? 2 : 1, 20, 0));
@@ -95,10 +83,7 @@ public class TelaConfiguracoes extends JPanel {
         rolConta.setOpaque(false);
         rolConta.getViewport().setOpaque(false);
         rolConta.getVerticalScrollBar().setUnitIncrement(16);
-
-        abas.add(rolConta, "conta");
-        abas.add(new ManualUsuario(), "manual");
-        add(abas, BorderLayout.CENTER);
+        add(rolConta, BorderLayout.CENTER);
 
         atualizar();
     }
@@ -157,22 +142,56 @@ public class TelaConfiguracoes extends JPanel {
         JButton salvar = TelaPrincipal.botaoPrimario("Salvar meus dados", 13);
         botao(p, salvar);
         salvar.addActionListener(e -> salvarMeusDados());
+        if (aoAlternarTema != null) {
+            p.add(Box.createVerticalStrut(18));
+            p.add(tituloSecao("APARÊNCIA"));
+            p.add(Box.createVerticalStrut(6));
+            JLabel descTema = TelaPrincipal.rotulo(
+                    Tema.ehEscuro() ? "O sistema está usando o modo escuro." : "O sistema está usando o modo claro.",
+                    Font.PLAIN, 12);
+            descTema.setForeground(Tema.TEXTO_SUAVE);
+            descTema.setAlignmentX(Component.LEFT_ALIGNMENT);
+            p.add(descTema);
+            p.add(Box.createVerticalStrut(8));
+            JButton btnTema = TelaPrincipal.botaoSuave(
+                    Tema.ehEscuro() ? "Alternar para modo claro" : "Alternar para modo escuro", 13);
+            btnTema.setIcon(Tema.iconeTema());
+            btnTema.setIconTextGap(8);
+            btnTema.addActionListener(e -> aoAlternarTema.run());
+            botao(p, btnTema);
+        }
         return p;
     }
 
     private JPanel criarUsuarios() {
         JPanel p = caixa("USUÁRIOS DO SISTEMA");
-        JTable tabela = new JTable(modelo);
-        TelaClientes.estilizarTabela(tabela, 12, 6);
-        JScrollPane rolagem = Ui.rolagem(tabela);
+        JLabel dicaLista = TelaPrincipal.rotulo("Clique em um usuário na lista para editar seus dados ou redefinir a senha.", Font.PLAIN, 12);
+        dicaLista.setForeground(Tema.TEXTO_SUAVE);
+        dicaLista.setAlignmentX(Component.LEFT_ALIGNMENT);
+        p.add(dicaLista);
+        p.add(Box.createVerticalStrut(8));
+
+        tabelaUsuarios = new JTable(modelo);
+        TelaClientes.estilizarTabela(tabelaUsuarios, 12, 6);
+        tabelaUsuarios.getSelectionModel().addListSelectionListener(e -> {
+            if (e.getValueIsAdjusting() || atualizandoTabela) return;
+            int i = tabelaUsuarios.getSelectedRow();
+            selecionarUsuario(i >= 0 && i < lista.size() ? lista.get(i) : null);
+        });
+        JScrollPane rolagem = Ui.rolagem(tabelaUsuarios);
         rolagem.setAlignmentX(Component.LEFT_ALIGNMENT);
         rolagem.setPreferredSize(new Dimension(100, 150));
         rolagem.setMaximumSize(new Dimension(Integer.MAX_VALUE, 150));
         p.add(rolagem);
         p.add(Box.createVerticalStrut(16));
 
-        p.add(tituloSecao("NOVO USUÁRIO"));
-        p.add(Box.createVerticalStrut(10));
+        p.add(lblFormUsuario);
+        p.add(Box.createVerticalStrut(6));
+        dicaSenhaUsuario.setForeground(Tema.TEXTO_SUAVE);
+        dicaSenhaUsuario.setAlignmentX(Component.LEFT_ALIGNMENT);
+        dicaSenhaUsuario.setVisible(false);
+        p.add(dicaSenhaUsuario);
+        p.add(Box.createVerticalStrut(8));
         TelaPrincipal.estilizarCombo(cbPerfil);
         linha(p, "Nome", tfNovoNome, "Nome de usuário (login)", tfNovoLogin);
         linha(p, "Perfil", cbPerfil, null, null);
@@ -181,10 +200,53 @@ public class TelaConfiguracoes extends JPanel {
         msgNovo.setForeground(Tema.PRIMARIA_ESCURA);
         p.add(msgNovo);
         p.add(Box.createVerticalStrut(8));
-        JButton criar = TelaPrincipal.botaoCinza("+ Criar usuário", 13);
-        botao(p, criar);
-        criar.addActionListener(e -> criarUsuario());
+
+        btnSalvarUsuario.addActionListener(e -> salvarOuCriarUsuario());
+        btnNovoUsuario.addActionListener(e -> limparSelecaoUsuario());
+        btnNovoUsuario.setVisible(false);
+        JPanel botoes = new JPanel(new Ui.WrapLayout(FlowLayout.LEFT, 8, 6));
+        botoes.setOpaque(false);
+        botoes.setAlignmentX(Component.LEFT_ALIGNMENT);
+        botoes.setBorder(new EmptyBorder(0, -8, 0, 0));
+        botoes.add(btnSalvarUsuario);
+        botoes.add(btnNovoUsuario);
+        p.add(botoes);
         return p;
+    }
+
+    private void selecionarUsuario(Usuario u) {
+        usuarioEditando = u;
+        pfNovaSenha.setText("");
+        pfNovaConfirma.setText("");
+        msgNovo.setText(" ");
+        if (u == null) {
+            lblFormUsuario.setText("NOVO USUÁRIO");
+            dicaSenhaUsuario.setVisible(false);
+            tfNovoNome.setText("");
+            tfNovoLogin.setText("");
+            cbPerfil.setSelectedItem(Perfil.FUNCIONARIO);
+            btnSalvarUsuario.setText("+ Criar usuário");
+            btnNovoUsuario.setVisible(false);
+        } else {
+            lblFormUsuario.setText("EDITAR USUÁRIO · " + u.login().toUpperCase());
+            dicaSenhaUsuario.setText("Deixe os campos de senha em branco para manter a senha atual.");
+            dicaSenhaUsuario.setVisible(true);
+            tfNovoNome.setText(u.nome());
+            tfNovoLogin.setText(u.login());
+            cbPerfil.setSelectedItem(u.perfil());
+            btnSalvarUsuario.setText("Salvar alterações");
+            btnNovoUsuario.setVisible(true);
+        }
+        Container pai = btnSalvarUsuario.getParent();
+        if (pai != null) { pai.revalidate(); pai.repaint(); }
+    }
+
+    private void limparSelecaoUsuario() {
+        atualizandoTabela = true;
+        if (tabelaUsuarios != null) tabelaUsuarios.clearSelection();
+        atualizandoTabela = false;
+        selecionarUsuario(null);
+        tfNovoNome.requestFocusInWindow();
     }
 
     /** Volta os campos para os dados atuais (chamado ao abrir a tela). */
@@ -196,9 +258,17 @@ public class TelaConfiguracoes extends JPanel {
         pfConfirma.setText("");
         msgMeus.setText(" ");
         msgNovo.setText(" ");
+        atualizandoTabela = true;
         lista.clear();
         lista.addAll(ctrl.listar());
         modelo.fireTableDataChanged();
+        if (tabelaUsuarios != null) {
+            int i = lista.indexOf(usuarioEditando);
+            if (i >= 0) tabelaUsuarios.setRowSelectionInterval(i, i);
+            else { tabelaUsuarios.clearSelection(); usuarioEditando = null; }
+        }
+        atualizandoTabela = false;
+        if (eu.ehAdmin()) selecionarUsuario(usuarioEditando);
     }
 
     private void salvarMeusDados() {
@@ -213,16 +283,22 @@ public class TelaConfiguracoes extends JPanel {
         }
     }
 
-    private void criarUsuario() {
+    private void salvarOuCriarUsuario() {
         try {
-            Usuario u = ctrl.criar(eu, tfNovoNome.getText(), tfNovoLogin.getText(),
-                    pfNovaSenha.getPassword(), pfNovaConfirma.getPassword(), (Perfil) cbPerfil.getSelectedItem());
-            tfNovoNome.setText("");
-            tfNovoLogin.setText("");
-            pfNovaSenha.setText("");
-            pfNovaConfirma.setText("");
-            atualizar();
-            msgNovo.setText("Usuário \"" + u.login() + "\" criado.");
+            if (usuarioEditando == null) {
+                Usuario u = ctrl.criar(eu, tfNovoNome.getText(), tfNovoLogin.getText(),
+                        pfNovaSenha.getPassword(), pfNovaConfirma.getPassword(), (Perfil) cbPerfil.getSelectedItem());
+                limparSelecaoUsuario();
+                atualizar();
+                msgNovo.setText("Usuário \"" + u.login() + "\" criado.");
+            } else {
+                Usuario alvo = usuarioEditando;
+                ctrl.alterarUsuario(eu, alvo, tfNovoNome.getText(), tfNovoLogin.getText(),
+                        (Perfil) cbPerfil.getSelectedItem(), pfNovaSenha.getPassword(), pfNovaConfirma.getPassword());
+                if (alvo == eu) aoAlterarMeusDados.run();
+                atualizar();
+                msgNovo.setText("Dados de \"" + alvo.login() + "\" atualizados.");
+            }
         } catch (RegraNegocioException e) {
             msgNovo.setText("<html>" + e.getMessage().replace("\n", "<br>") + "</html>");
         }

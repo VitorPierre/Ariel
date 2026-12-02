@@ -62,7 +62,9 @@ public class TelaRelatorios extends JPanel {
         public Object getValueAt(int r, int c) { String[] l = linhas.get(r); return c < l.length ? l[c] : ""; }
     };
     private final JTable tabela = new JTable(modelo);
-    private final JPanel painelGrafico = new JPanel(new BorderLayout());
+    private final JPanel painelGrafico = new JPanel(new BorderLayout(0, 8));
+    private final JPanel areaGraficos = new JPanel(new BorderLayout());
+    private GraficosRelatorio.Modo modoGrafico = GraficosRelatorio.Modo.DUPLO;
     private final CardLayout cartasResultado = new CardLayout();
     private final JPanel abasResultado = new JPanel(cartasResultado);
 
@@ -143,8 +145,28 @@ public class TelaRelatorios extends JPanel {
         TelaClientes.estilizarTabela(tabela, 12, 6);
         JScrollPane sp = Ui.rolagem(tabela);
 
-        painelGrafico.setBackground(Tema.SUPERFICIE);
-        mostrarAvisoGrafico("Gere um relatório para visualizar o gráfico.");
+        painelGrafico.setOpaque(false);
+        JPanel barraModos = new JPanel(new Ui.WrapLayout(FlowLayout.LEFT, 8, 4));
+        barraModos.setOpaque(false);
+        barraModos.setBorder(new EmptyBorder(0, -8, 0, 0));
+        JLabel lblModo = TelaPrincipal.rotulo("Visualização:", Font.BOLD, 12);
+        lblModo.setForeground(Tema.TEXTO_SUAVE);
+        barraModos.add(lblModo);
+        ButtonGroup grupoModo = new ButtonGroup();
+        for (GraficosRelatorio.Modo m : GraficosRelatorio.Modo.values()) {
+            JToggleButton b = Ui.botaoEscolha(m.rotulo);
+            if (m == modoGrafico) b.setSelected(true);
+            b.addActionListener(e -> {
+                modoGrafico = m;
+                if (atual != null) atualizarGrafico(atual);
+            });
+            grupoModo.add(b);
+            barraModos.add(b);
+        }
+        areaGraficos.setBackground(Tema.SUPERFICIE);
+        painelGrafico.add(barraModos, BorderLayout.NORTH);
+        painelGrafico.add(areaGraficos, BorderLayout.CENTER);
+        mostrarAvisoGrafico("Gere um relatório para visualizar os gráficos.");
 
         abasResultado.setOpaque(false);
         abasResultado.add(sp, "tabela");
@@ -270,28 +292,44 @@ public class TelaRelatorios extends JPanel {
     }
 
     private void atualizarGrafico(Relatorio r) {
-        JFreeChart chart = GraficosRelatorio.criar(r);
-        if (chart == null) {
-            mostrarAvisoGrafico("Sem dados no período para exibir gráfico.");
+        JFreeChart[] charts = GraficosRelatorio.criar(r, modoGrafico);
+        if (charts.length == 0) {
+            mostrarAvisoGrafico("Sem dados no período para exibir gráfico neste formato.");
             return;
         }
+        areaGraficos.removeAll();
+        if (charts.length == 1) {
+            areaGraficos.setLayout(new BorderLayout());
+            areaGraficos.add(criarCartaoGrafico(charts[0]), BorderLayout.CENTER);
+        } else {
+            areaGraficos.setLayout(new GridLayout(1, charts.length, 12, 0));
+            for (JFreeChart c : charts) areaGraficos.add(criarCartaoGrafico(c));
+        }
+        areaGraficos.revalidate();
+        areaGraficos.repaint();
+    }
+
+    private JComponent criarCartaoGrafico(JFreeChart chart) {
         ChartPanel cp = new ChartPanel(chart);
         cp.setBackground(Tema.SUPERFICIE);
         cp.setMouseWheelEnabled(true);
-        painelGrafico.removeAll();
-        painelGrafico.add(cp, BorderLayout.CENTER);
-        painelGrafico.revalidate();
-        painelGrafico.repaint();
+        cp.setMinimumDrawWidth(220);
+        cp.setMinimumDrawHeight(180);
+        Tema.Painel card = new Tema.Painel(new BorderLayout(), Tema.SUPERFICIE, Tema.BORDA_SECAO, Tema.RAIO_CONTROLE);
+        card.setBorder(new EmptyBorder(8, 8, 8, 8));
+        card.add(cp, BorderLayout.CENTER);
+        return card;
     }
 
     private void mostrarAvisoGrafico(String texto) {
         JLabel aviso = TelaPrincipal.rotulo(texto, Font.PLAIN, 13);
         aviso.setForeground(Tema.TEXTO_SUAVE);
         aviso.setHorizontalAlignment(SwingConstants.CENTER);
-        painelGrafico.removeAll();
-        painelGrafico.add(aviso, BorderLayout.CENTER);
-        painelGrafico.revalidate();
-        painelGrafico.repaint();
+        areaGraficos.removeAll();
+        areaGraficos.setLayout(new BorderLayout());
+        areaGraficos.add(aviso, BorderLayout.CENTER);
+        areaGraficos.revalidate();
+        areaGraficos.repaint();
     }
 
     private void exportar(boolean csv) {

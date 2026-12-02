@@ -1328,10 +1328,11 @@ public class TelaPrincipal extends JFrame {
             @Override
             public void paintCurrentValue(Graphics g, Rectangle r, boolean foco) {
                 Object v = comboBox.getSelectedItem();
-                if (v == null) return;
-                JLabel l = new JLabel(String.valueOf(v));
+                String texto = v != null ? String.valueOf(v) : (String) comboBox.getClientProperty("placeholder");
+                if (texto == null) return;
+                JLabel l = new JLabel(texto);
                 l.setFont(comboBox.getFont());
-                l.setForeground(PRETO);
+                l.setForeground(v != null ? PRETO : CINZA_TEXTO);
                 l.setOpaque(false);
                 currentValuePane.paintComponent(g, l, comboBox, r.x + 6, r.y, r.width - 6, r.height);
             }

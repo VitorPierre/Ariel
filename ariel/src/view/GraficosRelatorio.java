@@ -73,6 +73,23 @@ final class GraficosRelatorio {
      * Devolve array vazio se não houver dados numéricos para plotar.
      */
     static JFreeChart[] criar(Relatorio r, Modo modo) {
+        return criar(r, modo, false);
+    }
+
+    /**
+     * Renderiza os gráficos do relatório em alta resolução (fundo branco, paleta clara de impressão)
+     * prontos para incorporar na exportação PDF — mesmo se o usuário estiver no modo escuro.
+     */
+    static List<java.awt.image.BufferedImage> imagensParaPdf(Relatorio r, Modo modo) {
+        JFreeChart[] charts = criar(r, modo, true);
+        List<java.awt.image.BufferedImage> imagens = new ArrayList<>(charts.length);
+        for (JFreeChart c : charts) {
+            imagens.add(c.createBufferedImage(1200, 680));
+        }
+        return imagens;
+    }
+
+    private static JFreeChart[] criar(Relatorio r, Modo modo, boolean impressao) {
         if (r == null || r.tipo == null || r.linhas.isEmpty()) return new JFreeChart[0];
         Modo m = modo == null ? Modo.DUPLO : modo;
         List<JFreeChart> charts = new ArrayList<>();
@@ -82,7 +99,7 @@ final class GraficosRelatorio {
         } else {
             adicionar(charts, noFormato(r, m));
         }
-        for (JFreeChart c : charts) estilizar(c);
+        for (JFreeChart c : charts) estilizar(c, impressao);
         return charts.toArray(new JFreeChart[0]);
     }
 
@@ -567,46 +584,63 @@ final class GraficosRelatorio {
 
     // ================= Estilização (DESIGN.md / Tema.java) =================
 
-    private static void estilizar(JFreeChart chart) {
+    private static Color[] paletaImpressao() {
+        return new Color[]{
+                new Color(0x6D28D9),    // roxo principal
+                new Color(0xF47230),    // laranja
+                new Color(0x00B894),    // aqua
+                new Color(0x257DE0),    // azul
+                new Color(0x4C1D95)     // roxo escuro
+        };
+    }
+
+    private static void estilizar(JFreeChart chart, boolean impressao) {
+        Color superficie = impressao ? Color.WHITE : Tema.SUPERFICIE;
+        Color texto      = impressao ? new Color(0x3B1F2B) : Tema.TEXTO;
+        Color textoSuave = impressao ? new Color(0x7A5C68) : Tema.TEXTO_SUAVE;
+        Color bordaSecao = impressao ? new Color(0xF6DCE5) : Tema.BORDA_SECAO;
+        Color linhaGrade = impressao ? new Color(0xFBE9EF) : Tema.LINHA_TABELA;
+        Color fundoRot   = impressao ? new Color(0xDDD6FE) : Tema.GRAFICO_6;
+        Color[] pal      = impressao ? paletaImpressao() : paleta();
+
         chart.setAntiAlias(true);
         chart.setTextAntiAlias(true);
-        chart.setBackgroundPaint(Tema.SUPERFICIE);
+        chart.setBackgroundPaint(superficie);
         if (chart.getTitle() != null) {
-            chart.getTitle().setFont(Tema.titulo(Font.BOLD, 15));
-            chart.getTitle().setPaint(Tema.TEXTO);
+            chart.getTitle().setFont(Tema.titulo(Font.BOLD, impressao ? 20 : 15));
+            chart.getTitle().setPaint(texto);
         }
         if (chart.getLegend() != null) {
-            chart.getLegend().setItemFont(Tema.fonte(Font.PLAIN, 12));
-            chart.getLegend().setItemPaint(Tema.TEXTO);
-            chart.getLegend().setBackgroundPaint(Tema.SUPERFICIE);
+            chart.getLegend().setItemFont(Tema.fonte(Font.PLAIN, impressao ? 15 : 12));
+            chart.getLegend().setItemPaint(texto);
+            chart.getLegend().setBackgroundPaint(superficie);
             chart.getLegend().setFrame(org.jfree.chart.block.BlockBorder.NONE);
         }
 
         if (chart.getPlot() instanceof CategoryPlot plot) {
-            plot.setBackgroundPaint(Tema.SUPERFICIE);
+            plot.setBackgroundPaint(superficie);
             plot.setOutlineVisible(false);
-            plot.setRangeGridlinePaint(Tema.LINHA_TABELA);
+            plot.setRangeGridlinePaint(linhaGrade);
             plot.setRangeGridlineStroke(new BasicStroke(1f));
             plot.setDomainGridlinesVisible(false);
 
             CategoryAxis eixoX = plot.getDomainAxis();
-            eixoX.setLabelFont(Tema.fonte(Font.BOLD, 12));
-            eixoX.setLabelPaint(Tema.TEXTO_SUAVE);
-            eixoX.setTickLabelFont(Tema.fonte(Font.PLAIN, 11));
-            eixoX.setTickLabelPaint(Tema.TEXTO);
-            eixoX.setAxisLinePaint(Tema.BORDA_SECAO);
+            eixoX.setLabelFont(Tema.fonte(Font.BOLD, impressao ? 15 : 12));
+            eixoX.setLabelPaint(textoSuave);
+            eixoX.setTickLabelFont(Tema.fonte(Font.PLAIN, impressao ? 14 : 11));
+            eixoX.setTickLabelPaint(texto);
+            eixoX.setAxisLinePaint(bordaSecao);
             if (plot.getOrientation() == PlotOrientation.VERTICAL && plot.getDataset().getColumnCount() > 4) {
                 eixoX.setCategoryLabelPositions(CategoryLabelPositions.UP_45);
             }
 
             NumberAxis eixoY = (NumberAxis) plot.getRangeAxis();
-            eixoY.setLabelFont(Tema.fonte(Font.BOLD, 12));
-            eixoY.setLabelPaint(Tema.TEXTO_SUAVE);
-            eixoY.setTickLabelFont(Tema.fonte(Font.PLAIN, 11));
-            eixoY.setTickLabelPaint(Tema.TEXTO);
-            eixoY.setAxisLinePaint(Tema.BORDA_SECAO);
+            eixoY.setLabelFont(Tema.fonte(Font.BOLD, impressao ? 15 : 12));
+            eixoY.setLabelPaint(textoSuave);
+            eixoY.setTickLabelFont(Tema.fonte(Font.PLAIN, impressao ? 14 : 11));
+            eixoY.setTickLabelPaint(texto);
+            eixoY.setAxisLinePaint(bordaSecao);
 
-            Color[] pal = paleta();
             if (plot.getRenderer() instanceof BarRenderer br) {
                 br.setBarPainter(new StandardBarPainter());
                 br.setShadowVisible(false);
@@ -616,23 +650,22 @@ final class GraficosRelatorio {
                 for (int i = 0; i < pal.length; i++) plot.getRenderer().setSeriesPaint(i, pal[i]);
             }
         } else if (chart.getPlot() instanceof PiePlot<?> plot) {
-            Color[] pal = paleta();
-            plot.setBackgroundPaint(Tema.SUPERFICIE);
+            plot.setBackgroundPaint(superficie);
             plot.setOutlineVisible(false);
             plot.setShadowPaint(null);
-            plot.setLabelFont(Tema.fonte(Font.PLAIN, 11));
-            plot.setLabelPaint(Tema.TEXTO);
-            plot.setLabelBackgroundPaint(Tema.GRAFICO_6);
-            plot.setLabelOutlinePaint(Tema.BORDA_SECAO);
-            plot.setLabelLinkPaint(Tema.TEXTO_SUAVE);
+            plot.setLabelFont(Tema.fonte(Font.PLAIN, impressao ? 14 : 11));
+            plot.setLabelPaint(texto);
+            plot.setLabelBackgroundPaint(fundoRot);
+            plot.setLabelOutlinePaint(bordaSecao);
+            plot.setLabelLinkPaint(textoSuave);
             plot.setLabelShadowPaint(null);
             plot.setSectionOutlinesVisible(true);
-            plot.setDefaultSectionOutlinePaint(Tema.SUPERFICIE);
+            plot.setDefaultSectionOutlinePaint(superficie);
             plot.setDefaultSectionOutlineStroke(new BasicStroke(1.5f));
             if (plot instanceof RingPlot rp) {
                 rp.setSectionDepth(0.38);
                 rp.setSeparatorsVisible(true);
-                rp.setSeparatorPaint(Tema.SUPERFICIE);
+                rp.setSeparatorPaint(superficie);
                 rp.setSeparatorStroke(new BasicStroke(2f));
                 rp.setCenterTextMode(CenterTextMode.NONE);
             }

@@ -408,7 +408,8 @@ public class TelaRelatorios extends JPanel {
         if (fc.showSaveDialog(app) != JFileChooser.APPROVE_OPTION) return;
         try {
             if (csv) ctrl.exportarCsv(atual, fc.getSelectedFile().toPath());
-            else ctrl.exportarPdf(atual, fc.getSelectedFile().toPath());
+            else ctrl.exportarPdf(atual, fc.getSelectedFile().toPath(),
+                    GraficosRelatorio.imagensParaPdf(atual, modoGrafico));
             msg.setText("Arquivo gerado: " + fc.getSelectedFile().getName());
         } catch (Exception e) {
             msg.setText("Não foi possível gerar o arquivo.");

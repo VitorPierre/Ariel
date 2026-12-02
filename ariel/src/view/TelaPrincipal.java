@@ -254,7 +254,7 @@ public class TelaPrincipal extends JFrame {
     /** Fechar o sistema (botão X ou Alt+F4): confirma antes, porque no modo memória os dados se perdem. */
     private void fecharSistema() {
         int r = JOptionPane.showOptionDialog(this,
-                "Fechar o Ariel?\nAlterações não salvas serão perdidas",
+                "Deseja fechar o Ariel?\nAlterações não salvas serão perdidas",
                 "Fechar o sistema", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null,
                 new Object[]{"Fechar", "Cancelar"}, "Cancelar");
         if (r != 0) return;

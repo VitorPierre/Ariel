@@ -72,7 +72,7 @@ public class TelaLogin extends JFrame {
         titulo.setForeground(TelaPrincipal.CINZA_TEXTO);
         barra.add(titulo, BorderLayout.WEST);
 
-        JButton fechar = new JButton("×");
+        JButton fechar = new JButton("X");
         fechar.setFont(Tema.fonte(Font.BOLD, 14));
         fechar.setFocusPainted(false);
         fechar.setContentAreaFilled(false);

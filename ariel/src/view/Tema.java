@@ -70,12 +70,12 @@ final class Tema {
     // pizza — formas de pagamento/tipos de ocorrência — ou 2 séries de barra/linha) passam no
     // teste de separação de cor. Não é só estética: estilizar(...) também nunca deixa a cor ser o
     // único jeito de identificar uma série (sempre tem legenda, e a pizza sempre rotula valor/%).
-    static final Color GRAFICO_1 = new Color(0x6D28D9);   // roxo principal — cor de destaque nº1
-    static final Color GRAFICO_2 = new Color(0xF47230);   // laranja — 2ª série/categoria
-    static final Color GRAFICO_3 = new Color(0x00B894);   // verde-azulado (aqua) — 3ª
-    static final Color GRAFICO_4 = new Color(0x257DE0);   // azul — 4ª
-    static final Color GRAFICO_5 = new Color(0x4C1D95);   // roxo escuro — reforço, mesma família do principal (só se sobrar série)
-    static final Color GRAFICO_6 = new Color(0xDDD6FE);   // lilás bem claro — fundo do rótulo da pizza (não é cor de série)
+    static Color GRAFICO_1 = new Color(0x6D28D9);   // roxo principal — cor de destaque nº1
+    static Color GRAFICO_2 = new Color(0xF47230);   // laranja — 2ª série/categoria
+    static Color GRAFICO_3 = new Color(0x00B894);   // verde-azulado (aqua) — 3ª
+    static Color GRAFICO_4 = new Color(0x257DE0);   // azul — 4ª
+    static Color GRAFICO_5 = new Color(0x4C1D95);   // roxo escuro — reforço, mesma família do principal (só se sobrar série)
+    static Color GRAFICO_6 = new Color(0xDDD6FE);   // lilás claro (claro) / roxo escuro suave (escuro) — fundo do rótulo da pizza
 
     // ----- nomes de função usados pelas telas (apontam para as cores acima) -----
     static Color PRIMARIA_CLARA = BORDA_CAMPO;            // borda em hover
@@ -134,6 +134,13 @@ final class Tema {
             LOCADO          = new Color(0xE64980);
             DEVOLVIDO       = new Color(0xC2255C);
             SOMBRA          = new Color(0, 0, 0, 75);
+
+            GRAFICO_1       = new Color(0xA78BFA);
+            GRAFICO_2       = new Color(0xFB923C);
+            GRAFICO_3       = new Color(0x2DD4BF);
+            GRAFICO_4       = new Color(0x60A5FA);
+            GRAFICO_5       = new Color(0x7C3AED);
+            GRAFICO_6       = new Color(0x362947);
         } else {
             PRIMARIA        = new Color(0xC2255C);
             PRIMARIA_ESCURA = new Color(0xA61E4D);
@@ -163,6 +170,13 @@ final class Tema {
             LOCADO          = new Color(0xE64980);
             DEVOLVIDO       = new Color(0x8E1F4D);
             SOMBRA          = new Color(166, 30, 77, 15);
+
+            GRAFICO_1       = new Color(0x6D28D9);
+            GRAFICO_2       = new Color(0xF47230);
+            GRAFICO_3       = new Color(0x00B894);
+            GRAFICO_4       = new Color(0x257DE0);
+            GRAFICO_5       = new Color(0x4C1D95);
+            GRAFICO_6       = new Color(0xDDD6FE);
         }
         PRIMARIA_CLARA = BORDA_CAMPO;
         MENU        = SUPERFICIE;

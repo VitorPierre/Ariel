@@ -1509,7 +1509,7 @@ public class TelaPrincipal extends JFrame {
             switch (loc.etapa) {
                 case ORCAMENTO: return "Evento: " + FMT_CURTA.format(loc.evento) + " · Total: " + moeda(loc.total());
                 case LOCADO:    return "Retirada: " + FMT_CURTA.format(loc.retirada) + " · Devolução: " + FMT_CURTA.format(loc.devolucao);
-                default:        return "Devolvido em: " + FMT_CURTA.format(loc.devolvidoEm);
+                default:        return "Devolvido em: " + (loc.devolvidoEm != null ? FMT_CURTA.format(loc.devolvidoEm) : "-");
             }
         }
 
@@ -1532,7 +1532,6 @@ public class TelaPrincipal extends JFrame {
             l1.setAlignmentX(Component.LEFT_ALIGNMENT);
             JLabel grip = new JLabel(new IconeAlca());
             JLabel lblTitulo = rotulo(titulo(), Font.BOLD, 12);
-            lblTitulo.setToolTipText(loc.codigo() + " · " + loc.cliente.nome);
             l1.add(grip, BorderLayout.WEST);
             l1.add(lblTitulo, BorderLayout.CENTER);
             if (loc.etapa != Etapa.DEVOLVIDO) l1.add(criarBotaoExcluir(), BorderLayout.EAST);
@@ -1544,7 +1543,6 @@ public class TelaPrincipal extends JFrame {
             l2.setAlignmentX(Component.LEFT_ALIGNMENT);
             JLabel lblInfo = rotulo(info(), Font.PLAIN, 11);
             lblInfo.setForeground(Tema.TEXTO_MEDIO);
-            lblInfo.setToolTipText(info());
             l2.add(lblInfo, BorderLayout.CENTER);
             l2.setMaximumSize(new Dimension(Integer.MAX_VALUE, lblInfo.getPreferredSize().height + 2));
 
@@ -1556,7 +1554,7 @@ public class TelaPrincipal extends JFrame {
             Tema.Selo selo = urg ? Tema.Selo.urgente(aviso) : resolvido ? Tema.Selo.neutro(aviso) : Tema.Selo.normal(aviso);
             selo.setFont(Tema.fonte(Font.BOLD, 11));
             selo.setBorder(new EmptyBorder(3, 8, 3, 8));
-            selo.setToolTipText(aviso);
+            setToolTipText("<html><b>" + loc.codigo() + " · " + loc.cliente.nome + "</b><br>" + info() + "<br>" + aviso + "</html>");
             JPanel l3 = new JPanel(new BorderLayout()) {
                 @Override public void doLayout() {
                     int maxW = Math.max(0, getWidth());

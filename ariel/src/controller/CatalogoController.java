@@ -37,8 +37,14 @@ public class CatalogoController {
                                        double preco, int total, int indisponivel) {
         nome = obrigatorio(nome);
         if (categoria == null) throw new RegraNegocioException(Mensagens.MSG002 + "\n(escolha a categoria; cadastre uma na aba Temas e categorias se não houver)");
-        if (preco <= 0 || total < 0 || indisponivel < 0 || indisponivel > total)
-            throw new RegraNegocioException(Mensagens.MSG011 + "\n(valor maior que zero; indisponíveis não podem passar do total)");
+        if (preco <= 0)
+            throw new RegraNegocioException(Mensagens.MSG011 + "\n(informe um valor de locação maior que zero)");
+        if (total < 0)
+            throw new RegraNegocioException(Mensagens.MSG011 + "\n(informe um estoque total válido — número inteiro maior ou igual a zero)");
+        if (indisponivel < 0)
+            throw new RegraNegocioException(Mensagens.MSG011 + "\n(informe uma quantidade indisponível válida — 0 ou número inteiro positivo)");
+        if (indisponivel > total)
+            throw new RegraNegocioException(Mensagens.MSG011 + "\n(indisponíveis (" + indisponivel + ") não podem passar do estoque total (" + total + "))");
         nomeLivre(nome, existente);
         if (existente != null && existente.tipo != Catalogo.Tipo.PRODUTO) throw new IllegalArgumentException("não é produto");
 
@@ -53,6 +59,13 @@ public class CatalogoController {
                             + k.cliente.nome + " precisa de \"" + existente.nome + "\" e ficaria sem estoque.");
             }
         }
+        String nomeAntes = existente != null ? existente.nome : null;
+        String corAntes = existente != null ? existente.cor : null;
+        Catalogo.Categoria catAntes = existente != null ? existente.categoria : null;
+        double precoAntes = existente != null ? existente.preco : 0;
+        int estAntes = existente != null ? existente.estoque : 0;
+        int indAntes = existente != null ? existente.indisponivel : 0;
+
         Catalogo.Item p = existente != null ? existente : new Catalogo.Item(nome, Catalogo.Tipo.PRODUTO, preco, total);
         p.nome = nome;
         p.cor = cor == null ? "" : cor.trim();
@@ -60,7 +73,19 @@ public class CatalogoController {
         p.preco = preco;
         p.estoque = total;
         p.indisponivel = indisponivel;
-        painel.catalogoDAO().salvarItem(p);
+        try {
+            painel.catalogoDAO().salvarItem(p);
+        } catch (RuntimeException e) {
+            if (existente != null) {
+                existente.nome = nomeAntes;
+                existente.cor = corAntes;
+                existente.categoria = catAntes;
+                existente.preco = precoAntes;
+                existente.estoque = estAntes;
+                existente.indisponivel = indAntes;
+            }
+            throw e;
+        }
         if (existente == null && !Catalogo.ITENS.contains(p)) Catalogo.ITENS.add(p);
         painel.notificar();
         return p;

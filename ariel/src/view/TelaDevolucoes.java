@@ -26,6 +26,19 @@ public class TelaDevolucoes extends JPanel {
     private final PainelController ctrl;
     private final Usuario usuario;
 
+    private enum FiltroDevolucao {
+        PENDENTES("Em andamento / pendências"),
+        EM_ANDAMENTO("Somente em andamento"),
+        COM_OCORRENCIAS("Com ocorrências"),
+        DEVOLVIDAS("Todas devolvidas"),
+        TODAS("Todas (Locado e Devolvido)");
+
+        final String rotulo;
+        FiltroDevolucao(String rotulo) { this.rotulo = rotulo; }
+        @Override public String toString() { return rotulo; }
+    }
+
+    private final JComboBox<FiltroDevolucao> cbFiltro = new JComboBox<>(FiltroDevolucao.values());
     private final JComboBox<Locacao> cbLocacao = new JComboBox<>();
     private final TelaPrincipal.Campo tfQuem = new TelaPrincipal.Campo("Nome da pessoa", 13);
     private final ModeloConferencia modelo = new ModeloConferencia();
@@ -50,18 +63,28 @@ public class TelaDevolucoes extends JPanel {
         setBackground(Tema.FUNDO);
         setBorder(new EmptyBorder(24, 28, 24, 28));
 
-        // ----- cabeçalho: título + escolha da locação -----
-        JPanel cab = new JPanel(new BorderLayout());
+        // ----- cabeçalho: título + filtro + escolha da locação -----
+        JPanel cab = new JPanel(new BorderLayout(12, 6));
         cab.setOpaque(false);
         cab.setBorder(new EmptyBorder(0, 0, 14, 0));
         cab.add(TelaPrincipal.rotulo("Devolução e ocorrências", Font.BOLD, 30), BorderLayout.WEST);
+
+        TelaPrincipal.estilizarCombo(cbFiltro);
+        cbFiltro.setPreferredSize(new Dimension(225, Tema.ALTURA));
+        cbFiltro.setToolTipText("Filtrar locações exibidas em Devolução e ocorrências");
+        cbFiltro.addActionListener(e -> { if (!carregando) atualizar(); });
+
         TelaPrincipal.estilizarCombo(cbLocacao);
-        cbLocacao.setPreferredSize(new Dimension(340, Tema.ALTURA));
+        cbLocacao.putClientProperty("placeholder", "Nenhuma locação neste filtro");
+        cbLocacao.setPreferredSize(new Dimension(280, Tema.ALTURA));
+        cbLocacao.setToolTipText("Selecione a locação para conferir ou consultar ocorrências");
         cbLocacao.addActionListener(e -> { if (!carregando) carregar((Locacao) cbLocacao.getSelectedItem()); });
-        JPanel dir = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+
+        JPanel dir = new JPanel(new Ui.WrapLayout(FlowLayout.RIGHT, 10, 4));
         dir.setOpaque(false);
+        dir.add(cbFiltro);
         dir.add(cbLocacao);
-        cab.add(dir, BorderLayout.EAST);
+        cab.add(dir, BorderLayout.CENTER);
         add(cab, BorderLayout.NORTH);
 
         // ----- esquerda: conferência dos itens + atraso -----
@@ -143,6 +166,15 @@ public class TelaDevolucoes extends JPanel {
 
     /** Escolhe uma locação (usado pelo painel ao soltar um cartão em "Devolvido"). */
     void selecionar(Locacao l) {
+        if (l != null && !correspondeAoFiltro(l, (FiltroDevolucao) cbFiltro.getSelectedItem())) {
+            carregando = true;
+            try {
+                cbFiltro.setSelectedItem(correspondeAoFiltro(l, FiltroDevolucao.PENDENTES)
+                        ? FiltroDevolucao.PENDENTES : FiltroDevolucao.TODAS);
+            } finally {
+                carregando = false;
+            }
+        }
         atualizar();
         carregando = true;
         try {
@@ -153,24 +185,38 @@ public class TelaDevolucoes extends JPanel {
         carregar(l);
     }
 
-    /** Recarrega a lista de locações que aparecem aqui: em andamento + devolvidas com pendências. */
+    private boolean correspondeAoFiltro(Locacao l, FiltroDevolucao f) {
+        if (l == null || l.arquivada || l.etapa == Etapa.ORCAMENTO) return false;
+        if (f == null || f == FiltroDevolucao.PENDENTES)
+            return l.etapa == Etapa.LOCADO || (l.etapa == Etapa.DEVOLVIDO && l.temSaldo());
+        if (f == FiltroDevolucao.EM_ANDAMENTO) return l.etapa == Etapa.LOCADO;
+        if (f == FiltroDevolucao.COM_OCORRENCIAS) return !l.ocorrencias.isEmpty() || !l.devolucoesParciais.isEmpty();
+        if (f == FiltroDevolucao.DEVOLVIDAS) return l.etapa == Etapa.DEVOLVIDO;
+        return l.etapa == Etapa.LOCADO || l.etapa == Etapa.DEVOLVIDO;
+    }
+
+    /** Recarrega a lista de locações conforme o filtro selecionado no topo. */
     void atualizar() {
         if (carregando) return;
         carregando = true;
         try {
             Locacao antes = (Locacao) cbLocacao.getSelectedItem();
+            FiltroDevolucao filtroAtual = (FiltroDevolucao) cbFiltro.getSelectedItem();
             cbLocacao.removeAllItems();
+            boolean manterAntes = false;
             for (Locacao l : ctrl.locacoes) {
-                if (l.arquivada) continue;
-                if (l.etapa == Etapa.LOCADO || (l.etapa == Etapa.DEVOLVIDO && l.temSaldo())) cbLocacao.addItem(l);
+                if (!correspondeAoFiltro(l, filtroAtual)) continue;
+                cbLocacao.addItem(l);
+                if (l == antes) manterAntes = true;
             }
-            if (antes != null && ctrl.locacoes.contains(antes)) cbLocacao.setSelectedItem(antes);
+            if (manterAntes) cbLocacao.setSelectedItem(antes);
+            cbLocacao.setEnabled(cbLocacao.getItemCount() > 0);
         } finally {
             carregando = false;            // se ficasse true, o combo de locações pararia de responder
         }
         Locacao nova = (Locacao) cbLocacao.getSelectedItem();
         // se a mesma locação continua selecionada e a conferência está em edição, não perde o que foi digitado
-        if (nova != atual || dados == null || atual.etapa != Etapa.LOCADO) carregar(nova);
+        if (nova != atual || dados == null || (atual != null && atual.etapa != Etapa.LOCADO)) carregar(nova);
         else mostrarResumo();
     }
 
@@ -188,7 +234,7 @@ public class TelaDevolucoes extends JPanel {
         tfQuem.setText(emAndamento ? l.cliente.nome : "");
         tfMulta.setText("");
         btnDevolver.setVisible(emAndamento);
-        btnQuitar.setVisible(!emAndamento);
+        btnQuitar.setVisible(l != null && !emAndamento);
         mostrarResumo();
     }
 
@@ -202,9 +248,12 @@ public class TelaDevolucoes extends JPanel {
     private void mostrarResumo() {
         StringBuilder sb = new StringBuilder();
         if (atual == null) {
-            lblAtraso.setText("Nenhuma locação aguardando devolução.");
+            blocoMulta.setVisible(false);
+            FiltroDevolucao f = (FiltroDevolucao) cbFiltro.getSelectedItem();
+            lblAtraso.setText("Nenhuma locação encontrada no filtro selecionado.");
             lblEstado.setText(" ");
-            resumo.setText("Não há locações em andamento nem devoluções com pendência.");
+            resumo.setText("Não há locações em \"" + (f != null ? f.rotulo : "Em andamento / pendências")
+                    + "\".\nUse o filtro no topo direito para consultar devolvidas ou todas as locações.");
             return;
         }
         Locacao l = atual;
@@ -242,7 +291,7 @@ public class TelaDevolucoes extends JPanel {
             lblEstado.setText(l.devolucoesParciais.isEmpty() ? "Em andamento · aguardando conferência"
                     : "Devolução parcial · conferindo o que falta");
         } else {                                               // ----- locação já devolvida -----
-            lblAtraso.setText("Devolvida em " + TelaPrincipal.FMT_COMPLETA.format(l.devolvidoEm)
+            lblAtraso.setText("Devolvida em " + (l.devolvidoEm != null ? TelaPrincipal.FMT_COMPLETA.format(l.devolvidoEm) : "-")
                     + (l.devolvidoPor.isEmpty() ? "" : " por " + l.devolvidoPor));
             blocoMulta.setVisible(false);
             sb.append(l.codigo()).append(" · ").append(l.cliente.nome).append("\n\nOCORRÊNCIAS\n");

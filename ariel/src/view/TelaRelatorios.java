@@ -61,8 +61,21 @@ public class TelaRelatorios extends JPanel {
         @Override public String getColumnName(int c) { return colunas[c]; }
         public Object getValueAt(int r, int c) { String[] l = linhas.get(r); return c < l.length ? l[c] : ""; }
     };
-    private final JTable tabela = new JTable(modelo);
-    private final JPanel painelGrafico = new JPanel(new BorderLayout());
+    private final JTable tabela = new JTable(modelo) {
+        @Override public boolean getScrollableTracksViewportWidth() {
+            return getParent() != null && getPreferredSize().width < getParent().getWidth();
+        }
+    };
+    private final JPanel painelGrafico = new JPanel(new BorderLayout(0, 8));
+    private final TelaClientes.PainelRolavel areaGraficos = new TelaClientes.PainelRolavel() {
+        @Override public boolean getScrollableTracksViewportHeight() {
+            return getParent() != null && getPreferredSize().height < getParent().getHeight();
+        }
+    };
+    private JScrollPane rolGraficos;
+    private JFreeChart[] graficosAtuais = new JFreeChart[0];
+    private boolean layoutDuploHorizontal = true;
+    private GraficosRelatorio.Modo modoGrafico = GraficosRelatorio.Modo.DUPLO;
     private final CardLayout cartasResultado = new CardLayout();
     private final JPanel abasResultado = new JPanel(cartasResultado);
 
@@ -72,7 +85,7 @@ public class TelaRelatorios extends JPanel {
         this.ctrl = ctrl;
         this.usuario = usuario;
         setBackground(Tema.FUNDO);
-        setBorder(new EmptyBorder(24, 28, 24, 28));
+        setBorder(new EmptyBorder(18, 24, 16, 24));
 
         add(TelaPrincipal.rotulo("Relatórios", Font.BOLD, 30), BorderLayout.NORTH);
 
@@ -119,32 +132,70 @@ public class TelaRelatorios extends JPanel {
         btnCsv.setEnabled(false);
         btnPdf.setEnabled(false);
 
-        JPanel filtros = new JPanel(new Ui.WrapLayout(FlowLayout.LEFT, 12, 8));
+        JPanel filtros = new JPanel(new Ui.WrapLayout(FlowLayout.LEFT, 10, 6));
         filtros.setOpaque(false);
-        filtros.setBorder(new EmptyBorder(0, -12, 0, 0));
+        filtros.setBorder(new EmptyBorder(0, -10, 0, 0));
         JPanel pt = Ui.bloco("Relatório", cbTipo), pd = Ui.bloco("De", tfDe), pa = Ui.bloco("Até", tfAte);
-        pt.setPreferredSize(new Dimension(280, 66));
-        pd.setPreferredSize(new Dimension(118, 66));
-        pa.setPreferredSize(new Dimension(118, 66));
+        pt.setPreferredSize(new Dimension(250, 58));
+        pd.setPreferredSize(new Dimension(108, 58));
+        pa.setPreferredSize(new Dimension(108, 58));
         filtros.add(pt);
         filtros.add(pd);
         filtros.add(pa);
         JPanel pf = Ui.bloco("Filtro", cbFiltro);
-        pf.setPreferredSize(new Dimension(160, 66));
+        pf.setPreferredSize(new Dimension(150, 58));
         filtros.add(pf);
         // os botões ficam na linha dos campos (um rótulo vazio em cima alinha as alturas)
         for (JButton b : new JButton[]{gerar, btnGerarTodos, btnCsv, btnPdf}) {
             JPanel pb = Ui.bloco(" ", b);
-            int w = Math.max(b.getPreferredSize().width, b == gerar ? 104 : 136);
-            pb.setPreferredSize(new Dimension(w, 66));
+            int w = Math.max(b.getPreferredSize().width, b == gerar ? 96 : 124);
+            pb.setPreferredSize(new Dimension(w, 58));
             filtros.add(pb);
         }
 
         TelaClientes.estilizarTabela(tabela, 12, 6);
+        tabela.setFillsViewportHeight(true);
         JScrollPane sp = Ui.rolagem(tabela);
+        sp.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
 
-        painelGrafico.setBackground(Tema.SUPERFICIE);
-        mostrarAvisoGrafico("Gere um relatório para visualizar o gráfico.");
+        painelGrafico.setOpaque(false);
+        JPanel barraModos = new JPanel(new Ui.WrapLayout(FlowLayout.LEFT, 8, 2));
+        barraModos.setOpaque(false);
+        barraModos.setBorder(new EmptyBorder(0, -8, 0, 0));
+        JLabel lblModo = TelaPrincipal.rotulo("Visualização:", Font.BOLD, 12);
+        lblModo.setForeground(Tema.TEXTO_SUAVE);
+        barraModos.add(lblModo);
+        ButtonGroup grupoModo = new ButtonGroup();
+        for (GraficosRelatorio.Modo m : GraficosRelatorio.Modo.values()) {
+            JToggleButton b = Ui.botaoEscolha(m.rotulo);
+            if (m == modoGrafico) b.setSelected(true);
+            b.addActionListener(e -> {
+                modoGrafico = m;
+                if (atual != null) atualizarGrafico(atual);
+            });
+            grupoModo.add(b);
+            barraModos.add(b);
+        }
+        areaGraficos.setBackground(Tema.SUPERFICIE);
+        rolGraficos = new JScrollPane(areaGraficos,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        rolGraficos.setBorder(null);
+        rolGraficos.setOpaque(false);
+        rolGraficos.getViewport().setOpaque(true);
+        rolGraficos.getViewport().setBackground(Tema.SUPERFICIE);
+        rolGraficos.getVerticalScrollBar().setUnitIncrement(18);
+        rolGraficos.getViewport().addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentResized(java.awt.event.ComponentEvent e) {
+                if (graficosAtuais.length > 1) {
+                    boolean horizontal = rolGraficos.getViewport().getWidth() >= 860;
+                    if (horizontal != layoutDuploHorizontal) montarAreaGraficos();
+                }
+            }
+        });
+        painelGrafico.add(barraModos, BorderLayout.NORTH);
+        painelGrafico.add(rolGraficos, BorderLayout.CENTER);
+        mostrarAvisoGrafico("Gere um relatório para visualizar os gráficos.");
 
         abasResultado.setOpaque(false);
         abasResultado.add(sp, "tabela");
@@ -157,10 +208,12 @@ public class TelaRelatorios extends JPanel {
         grupoRes.add(tabGrafico);
         tabTabela.setSelected(true);
         tabTabela.addActionListener(e -> cartasResultado.show(abasResultado, "tabela"));
-        tabGrafico.addActionListener(e -> cartasResultado.show(abasResultado, "grafico"));
-        JPanel barraAbas = new JPanel(new Ui.WrapLayout(FlowLayout.LEFT, 8, 4));
+        tabGrafico.addActionListener(e -> {
+            cartasResultado.show(abasResultado, "grafico");
+            if (graficosAtuais.length > 1) SwingUtilities.invokeLater(this::montarAreaGraficos);
+        });
+        JPanel barraAbas = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         barraAbas.setOpaque(false);
-        barraAbas.setBorder(new EmptyBorder(0, -8, 4, 0));
         barraAbas.add(tabTabela);
         barraAbas.add(tabGrafico);
 
@@ -169,23 +222,23 @@ public class TelaRelatorios extends JPanel {
         textosTopo.setOpaque(false);
         textosTopo.add(lblTitulo);
         textosTopo.add(lblCriterio);
-        JPanel cima = new JPanel(new BorderLayout(0, 6));
+        JPanel cima = new JPanel(new BorderLayout(12, 4));
         cima.setOpaque(false);
-        cima.add(textosTopo, BorderLayout.NORTH);
-        cima.add(barraAbas, BorderLayout.SOUTH);
+        cima.add(textosTopo, BorderLayout.CENTER);
+        cima.add(barraAbas, BorderLayout.EAST);
         JPanel rodape = new JPanel(new GridLayout(2, 1, 0, 2));
         rodape.setOpaque(false);
         rodape.add(lblTotais);
         rodape.add(msg);
-        JPanel resultado = new JPanel(new BorderLayout(0, 8));
+        JPanel resultado = new JPanel(new BorderLayout(0, 6));
         resultado.setOpaque(false);
         resultado.add(cima, BorderLayout.NORTH);
         resultado.add(abasResultado, BorderLayout.CENTER);
         resultado.add(rodape, BorderLayout.SOUTH);
 
-        JPanel centro = new JPanel(new BorderLayout(0, 12));
+        JPanel centro = new JPanel(new BorderLayout(0, 8));
         centro.setOpaque(false);
-        centro.setBorder(new EmptyBorder(12, 0, 0, 0));
+        centro.setBorder(new EmptyBorder(8, 0, 0, 0));
         centro.add(filtros, BorderLayout.NORTH);
         centro.add(Ui.caixa("RESULTADO", resultado), BorderLayout.CENTER);
         add(centro, BorderLayout.CENTER);
@@ -260,6 +313,7 @@ public class TelaRelatorios extends JPanel {
         linhas.clear();
         linhas.addAll(r.linhas);
         modelo.fireTableStructureChanged();
+        ajustarLargurasTabela();
         lblTitulo.setText(r.titulo + " — " + r.periodo);
         lblCriterio.setText(r.criterio == null || r.criterio.isEmpty() ? " " : r.criterio);
         lblTotais.setText(r.totais.isEmpty() ? " " : String.join("   |   ", r.totais));
@@ -269,29 +323,82 @@ public class TelaRelatorios extends JPanel {
         msg.setText(r.linhas.isEmpty() ? model.Mensagens.MSG007 : " ");
     }
 
+    /** Define larguras mínimas confortáveis nas colunas da tabela para evitar texto achatado fora da tela cheia. */
+    private void ajustarLargurasTabela() {
+        for (int c = 0; c < tabela.getColumnModel().getColumnCount(); c++) {
+            String nome = tabela.getColumnName(c);
+            int larg = 115;
+            if (nome != null) {
+                String n = nome.toLowerCase();
+                if (n.contains("descri") || n.contains("cliente") || n.contains("produto")) larg = 175;
+                else if (n.contains("cpf") || n.contains("registrada") || n.contains("categoria") || n.contains("tema")) larg = 140;
+                else if (n.contains("data") || n.contains("evento") || n.contains("locação")) larg = 100;
+            }
+            tabela.getColumnModel().getColumn(c).setMinWidth(90);
+            tabela.getColumnModel().getColumn(c).setPreferredWidth(larg);
+        }
+    }
+
     private void atualizarGrafico(Relatorio r) {
-        JFreeChart chart = GraficosRelatorio.criar(r);
-        if (chart == null) {
-            mostrarAvisoGrafico("Sem dados no período para exibir gráfico.");
+        graficosAtuais = GraficosRelatorio.criar(r, modoGrafico);
+        if (graficosAtuais.length == 0) {
+            mostrarAvisoGrafico("Sem dados no período para exibir gráfico neste formato.");
             return;
         }
+        montarAreaGraficos();
+    }
+
+    /** Organiza os gráficos de forma responsiva: lado a lado em telas largas ou empilhados com rolagem na janela normal. */
+    private void montarAreaGraficos() {
+        if (graficosAtuais.length == 0) return;
+        int largDisp = rolGraficos != null ? rolGraficos.getViewport().getWidth() : 0;
+        int altDisp = rolGraficos != null ? rolGraficos.getViewport().getHeight() : 0;
+        areaGraficos.removeAll();
+        if (graficosAtuais.length == 1) {
+            areaGraficos.setLayout(new BorderLayout());
+            areaGraficos.add(criarCartaoGrafico(graficosAtuais[0], 340), BorderLayout.CENTER);
+        } else {
+            layoutDuploHorizontal = largDisp >= 860;
+            if (layoutDuploHorizontal) {
+                areaGraficos.setLayout(new GridLayout(1, graficosAtuais.length, 12, 0));
+                for (JFreeChart c : graficosAtuais) areaGraficos.add(criarCartaoGrafico(c, 340));
+            } else {
+                areaGraficos.setLayout(new GridLayout(graficosAtuais.length, 1, 0, 12));
+                for (JFreeChart c : graficosAtuais) areaGraficos.add(criarCartaoGrafico(c, 320));
+            }
+        }
+        areaGraficos.revalidate();
+        areaGraficos.repaint();
+        if (rolGraficos != null) SwingUtilities.invokeLater(() -> rolGraficos.getVerticalScrollBar().setValue(0));
+    }
+
+    private JComponent criarCartaoGrafico(JFreeChart chart, int alturaPreferida) {
         ChartPanel cp = new ChartPanel(chart);
         cp.setBackground(Tema.SUPERFICIE);
         cp.setMouseWheelEnabled(true);
-        painelGrafico.removeAll();
-        painelGrafico.add(cp, BorderLayout.CENTER);
-        painelGrafico.revalidate();
-        painelGrafico.repaint();
+        // Evita que o JFreeChart distorça/achate o gráfico ao desenhar em painéis menores ou mais largos
+        cp.setMinimumDrawWidth(100);
+        cp.setMinimumDrawHeight(100);
+        cp.setMaximumDrawWidth(2400);
+        cp.setMaximumDrawHeight(1800);
+        cp.setPreferredSize(new Dimension(360, alturaPreferida));
+        Tema.Painel card = new Tema.Painel(new BorderLayout(), Tema.SUPERFICIE, Tema.BORDA_SECAO, Tema.RAIO_CONTROLE);
+        card.setBorder(new EmptyBorder(8, 8, 8, 8));
+        card.setPreferredSize(new Dimension(380, alturaPreferida));
+        card.add(cp, BorderLayout.CENTER);
+        return card;
     }
 
     private void mostrarAvisoGrafico(String texto) {
+        graficosAtuais = new JFreeChart[0];
         JLabel aviso = TelaPrincipal.rotulo(texto, Font.PLAIN, 13);
         aviso.setForeground(Tema.TEXTO_SUAVE);
         aviso.setHorizontalAlignment(SwingConstants.CENTER);
-        painelGrafico.removeAll();
-        painelGrafico.add(aviso, BorderLayout.CENTER);
-        painelGrafico.revalidate();
-        painelGrafico.repaint();
+        areaGraficos.removeAll();
+        areaGraficos.setLayout(new BorderLayout());
+        areaGraficos.add(aviso, BorderLayout.CENTER);
+        areaGraficos.revalidate();
+        areaGraficos.repaint();
     }
 
     private void exportar(boolean csv) {
@@ -301,7 +408,8 @@ public class TelaRelatorios extends JPanel {
         if (fc.showSaveDialog(app) != JFileChooser.APPROVE_OPTION) return;
         try {
             if (csv) ctrl.exportarCsv(atual, fc.getSelectedFile().toPath());
-            else ctrl.exportarPdf(atual, fc.getSelectedFile().toPath());
+            else ctrl.exportarPdf(atual, fc.getSelectedFile().toPath(),
+                    GraficosRelatorio.imagensParaPdf(atual, modoGrafico));
             msg.setText("Arquivo gerado: " + fc.getSelectedFile().getName());
         } catch (Exception e) {
             msg.setText("Não foi possível gerar o arquivo.");

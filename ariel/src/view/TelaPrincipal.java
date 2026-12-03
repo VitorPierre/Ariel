@@ -254,8 +254,7 @@ public class TelaPrincipal extends JFrame {
     /** Fechar o sistema (botão X ou Alt+F4): confirma antes, porque no modo memória os dados se perdem. */
     private void fecharSistema() {
         int r = JOptionPane.showOptionDialog(this,
-                "Fechar o Ariel?\nAlterações não salvas serão perdidas"
-                        + " (no modo memória, todos os dados desta sessão).",
+                "Deseja fechar o Ariel?\nAlterações não salvas serão perdidas",
                 "Fechar o sistema", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null,
                 new Object[]{"Fechar", "Cancelar"}, "Cancelar");
         if (r != 0) return;
@@ -676,21 +675,40 @@ public class TelaPrincipal extends JFrame {
         for (int k = 0; k < MENU.length; k++) estiloMenu(k, false);
         sidebar.add(Box.createVerticalGlue());
 
-        // Caixa com a data de hoje (atualiza sozinha quando o dia vira)
+        // Caixa com a data de hoje (clicável: abre o calendário com a agenda do dia)
         boxHoje = new Tema.Painel(null, Tema.ROSA_CLARO, null, Tema.RAIO_CARTAO);   // caixa "Hoje": rosa claro, sem borda
         boxHoje.setLayout(new BoxLayout(boxHoje, BoxLayout.Y_AXIS));
         boxHoje.setBorder(new EmptyBorder(9, 12, 9, 12));
         boxHoje.setAlignmentX(Component.LEFT_ALIGNMENT);
         boxHoje.setMaximumSize(new Dimension(Integer.MAX_VALUE, 78));
-        boxHoje.setToolTipText("Data de hoje — atualiza sozinha quando o dia muda");
+        boxHoje.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        boxHoje.setToolTipText("Clique para abrir o calendário e ver a agenda");
+        JPanel topoHoje = new JPanel(new BorderLayout());
+        topoHoje.setOpaque(false);
+        topoHoje.setAlignmentX(Component.LEFT_ALIGNMENT);
         JLabel tHoje = rotulo("HOJE", Font.BOLD, 11);
         tHoje.setForeground(CINZA_TEXTO);
-        tHoje.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel icoCal = new JLabel(CalendarioPopup.icone());
+        icoCal.setForeground(Tema.PRIMARIA_ESCURA);
+        topoHoje.add(tHoje, BorderLayout.WEST);
+        topoHoje.add(icoCal, BorderLayout.EAST);
         lblDiaSemana.setAlignmentX(Component.LEFT_ALIGNMENT);
         lblDataHoje.setAlignmentX(Component.LEFT_ALIGNMENT);
-        boxHoje.add(tHoje);
+        boxHoje.add(topoHoje);
         boxHoje.add(lblDiaSemana);
         boxHoje.add(lblDataHoje);
+        MouseAdapter abrirCal = new MouseAdapter() {
+            @Override public void mouseEntered(MouseEvent e) { boxHoje.setBackground(Tema.BORDA_SECAO); boxHoje.repaint(); }
+            @Override public void mouseExited(MouseEvent e)  { boxHoje.setBackground(Tema.ROSA_CLARO); boxHoje.repaint(); }
+            @Override public void mouseClicked(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e)) CalendarioPopup.mostrarAgenda(boxHoje, ctrl);
+            }
+        };
+        boxHoje.addMouseListener(abrirCal);
+        for (Component comp : new Component[]{topoHoje, tHoje, icoCal, lblDiaSemana, lblDataHoje}) {
+            comp.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            comp.addMouseListener(abrirCal);
+        }
         sidebar.add(boxHoje);
 
         // quem está logado + botão Sair (volta para a tela de login)
@@ -1328,10 +1346,11 @@ public class TelaPrincipal extends JFrame {
             @Override
             public void paintCurrentValue(Graphics g, Rectangle r, boolean foco) {
                 Object v = comboBox.getSelectedItem();
-                if (v == null) return;
-                JLabel l = new JLabel(String.valueOf(v));
+                String texto = v != null ? String.valueOf(v) : (String) comboBox.getClientProperty("placeholder");
+                if (texto == null) return;
+                JLabel l = new JLabel(texto);
                 l.setFont(comboBox.getFont());
-                l.setForeground(PRETO);
+                l.setForeground(v != null ? PRETO : CINZA_TEXTO);
                 l.setOpaque(false);
                 currentValuePane.paintComponent(g, l, comboBox, r.x + 6, r.y, r.width - 6, r.height);
             }

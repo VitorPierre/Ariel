@@ -298,33 +298,28 @@ public class RelatorioController {
         Files.write(destino, sb.toString().getBytes(StandardCharsets.UTF_8));
     }
 
-    /** PDF simples com a tabela em fonte monoespaçada. */
+    /** PDF com a tabela em fonte monoespaçada (sem gráficos). */
     public void exportarPdf(Relatorio r, Path destino) throws IOException {
-        int[] larg = new int[r.colunas.length];
-        for (int i = 0; i < larg.length; i++) {
-            larg[i] = r.colunas[i].length();
-            for (String[] l : r.linhas) larg[i] = Math.max(larg[i], l[i].length());
-            larg[i] = Math.min(larg[i], 24);
-        }
-        Pdf pdf = new Pdf();
-        pdf.titulo("Ariel · " + r.titulo);
-        pdf.texto("Período: " + r.periodo + "    Emitido em " + DATA.format(painel.hoje()));
-        pdf.espaco();
-        pdf.mono(linha(r.colunas, larg));
-        for (String[] l : r.linhas) pdf.mono(linha(l, larg));
-        pdf.espaco();
-        for (String t : r.totais) pdf.texto(t);
-        pdf.espaco();
-        pdf.texto(r.criterio);
-        pdf.gravar(destino);
+        exportarPdf(r, destino, null);
     }
 
-    private static String linha(String[] cel, int[] larg) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < cel.length; i++) {
-            String c = cel[i].length() > larg[i] ? cel[i].substring(0, larg[i] - 1) + "." : cel[i];
-            sb.append(String.format("%-" + larg[i] + "s ", c));
+    /** PDF estilizado com cabeçalho da marca, tabela formatada, caixa de totais e gráficos. */
+    public void exportarPdf(Relatorio r, Path destino, List<java.awt.image.BufferedImage> graficos) throws IOException {
+        Pdf pdf = new Pdf();
+        pdf.cabecalhoMarca(r.titulo, "Período: " + r.periodo, "Emitido em " + DATA.format(painel.hoje()));
+        pdf.secao("Detalhamento");
+        pdf.tabela(r.colunas, r.linhas);
+        if (!r.totais.isEmpty()) {
+            pdf.caixaResumo("Resumo e totais", r.totais);
         }
-        return sb.toString();
+        if (graficos != null && !graficos.isEmpty()) {
+            pdf.secao(graficos.size() == 1 ? "Análise gráfica" : "Análise gráfica (visão comparativa)");
+            double altMax = graficos.size() > 1 ? 260 : 300;
+            for (java.awt.image.BufferedImage img : graficos) pdf.imagem(img, altMax);
+        }
+        if (r.criterio != null && !r.criterio.isBlank()) {
+            pdf.nota("Critério: " + r.criterio);
+        }
+        pdf.gravar(destino);
     }
 }

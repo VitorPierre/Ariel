@@ -72,7 +72,7 @@ public class TelaLogin extends JFrame {
         titulo.setForeground(TelaPrincipal.CINZA_TEXTO);
         barra.add(titulo, BorderLayout.WEST);
 
-        JButton fechar = new JButton("×");
+        JButton fechar = new JButton("X");
         fechar.setFont(Tema.fonte(Font.BOLD, 14));
         fechar.setFocusPainted(false);
         fechar.setContentAreaFilled(false);
@@ -171,10 +171,6 @@ public class TelaLogin extends JFrame {
 
     /** Coluna da direita: formulário com no máximo 380 px de largura, rótulos acima dos campos. */
     private JComponent criarQuadro() {
-        JLabel titulo = TelaPrincipal.rotulo("Entrar no sistema", Font.BOLD, 30);
-        JLabel sub = TelaPrincipal.rotulo("Use o usuário e a senha cadastrados.", Font.PLAIN, 14);
-        sub.setForeground(Tema.TEXTO_SUAVE);
-
         JPanel blocoUsuario = Ui.bloco("Usuário", tfUsuario), blocoSenha = Ui.bloco("Senha", pfSenha);
         for (JComponent c : new JComponent[]{tfUsuario, pfSenha}) c.setPreferredSize(new Dimension(100, 48));
 
@@ -189,7 +185,7 @@ public class TelaLogin extends JFrame {
         caixaAjuda.setBorder(new EmptyBorder(12, 14, 12, 14));
         caixaAjuda.add(ajuda, BorderLayout.CENTER);
 
-        JPanel q = Ui.pilha(0, titulo, Ui.espaco(6), sub, Ui.espaco(24), blocoUsuario,
+        JPanel q = Ui.pilha(0, blocoUsuario,
                 Ui.espaco(16), blocoSenha, Ui.espaco(8), lblErro,
                 Ui.espaco(8), btnEntrar, Ui.espaco(20), caixaAjuda);
         q.setPreferredSize(new Dimension(380, q.getPreferredSize().height));

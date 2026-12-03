@@ -55,9 +55,9 @@ public class DocumentoController {
     private Pdf montarContrato(Locacao l, int versao, LocalDate hoje) {
         Cliente c = l.cliente;
         Pdf p = new Pdf();
-        p.titulo("CONTRATO DE LOCAÇÃO Nº " + l.codigo().substring(1) + " · versão " + versao);
+        p.cabecalhoMarca("CONTRATO DE LOCAÇÃO Nº " + l.codigo().substring(1),
+                "Versão " + versao + " · " + c.nome, "Emitido em " + DATA.format(hoje));
         p.texto("Conto de Fadas Festas e Eventos (LOCADORA)  ×  " + c.nome + " (LOCATÁRIO(A))");
-        p.texto("Emitido em " + DATA.format(hoje) + ".");
 
         p.subtitulo("1. IDENTIFICAÇÃO DO LOCATÁRIO");
         p.texto("Nome: " + c.nome + "    CPF: " + c.cpf + (c.rg.isEmpty() ? "" : "    RG: " + c.rg));
@@ -102,9 +102,9 @@ public class DocumentoController {
 
     private Pdf montarRecibo(Locacao l, int versao, LocalDate hoje) {
         Pdf p = new Pdf();
-        p.titulo("RECIBO DE PAGAMENTO · Locação " + l.codigo() + " · versão " + versao);
+        p.cabecalhoMarca("RECIBO DE PAGAMENTO · Locação " + l.codigo(),
+                "Versão " + versao + " · " + l.cliente.nome, "Emitido em " + DATA.format(hoje));
         p.texto("Conto de Fadas Festas e Eventos recebeu de " + l.cliente.nome + " (CPF " + l.cliente.cpf + ") os valores abaixo.");
-        p.texto("Emitido em " + DATA.format(hoje) + ".");
         p.subtitulo("PAGAMENTOS");
         if (l.pagamentos.isEmpty()) p.texto("(nenhum pagamento registrado)");
         for (Pagamento g : l.pagamentos)

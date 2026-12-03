@@ -287,9 +287,16 @@ public class TelaRelatorios extends JPanel {
     private void gerarTodos() {
         LocalDate de = Ui.lerData(tfDe), ate = Ui.lerData(tfAte);
         if (de == null || ate == null) {
+            msg.setForeground(Tema.ERRO);
             msg.setText("Preencha as datas \"De\" e \"Até\" (dd/mm/aaaa) antes de gerar todos os relatórios.");
             return;
         }
+        if (ate.isBefore(de)) {
+            msg.setForeground(Tema.ERRO);
+            msg.setText("Período inválido: a data final (\"Até\") não pode ser anterior à data inicial (\"De\").");
+            return;
+        }
+        msg.setForeground(Tema.TEXTO);
         cache.clear();
         int ok = 0;
         for (Tipo t : Tipo.values()) {

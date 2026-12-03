@@ -532,7 +532,7 @@ public class TelaClientes extends JPanel {
             aviso(e.getMessage());
             campo(e.campo).requestFocusInWindow();
             return;
-        } catch (RegraNegocioException e) {
+        } catch (RegraNegocioException | dao.RepositorioException e) {
             aviso(e.getMessage());
             return;
         }

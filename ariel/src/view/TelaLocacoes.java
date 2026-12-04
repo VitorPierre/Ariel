@@ -334,6 +334,7 @@ public class TelaLocacoes extends JPanel {
         btnPagar.setEnabled(admin && tem && ctrl.rotuloPagamento(l) != null);
         btnPagar.setText(tem && ctrl.rotuloPagamento(l) != null ? ctrl.rotuloPagamento(l) : "Sem pagamento");
         btnRetirar.setEnabled(tem && l.etapa == Etapa.ORCAMENTO);
+        btnRetirar.setText(tem ? l.acaoSaida() : "Registrar retirada");
         btnDevolver.setEnabled(tem && l.etapa == Etapa.LOCADO);
         boolean podeExcluir = tem && l.etapa != Etapa.DEVOLVIDO;
         btnExcluir.setVisible(podeExcluir);
@@ -393,11 +394,11 @@ public class TelaLocacoes extends JPanel {
         // ----- Datas e logística -----
         secaoHtml(h, "DATAS E LOGÍSTICA");
         h.append("<table width='100%' cellspacing='0' cellpadding='3' style='font-size:13px; margin-bottom:12px;'>");
-        linhaKv(h, "Retirada", l.retirada == null ? "-" : TelaPrincipal.FMT_COMPLETA.format(l.retirada));
+        linhaKv(h, l.ehEntrega() ? "Entrega" : "Retirada", l.retirada == null ? "-" : TelaPrincipal.FMT_COMPLETA.format(l.retirada));
         linhaKv(h, "Evento", TelaPrincipal.FMT_COMPLETA.format(l.evento));
         linhaKv(h, "Devolução prevista", l.devolucao == null ? "-" : TelaPrincipal.FMT_COMPLETA.format(l.devolucao));
         if (l.devolvidoEm != null) linhaKv(h, "Devolvido em", TelaPrincipal.FMT_COMPLETA.format(l.devolvidoEm));
-        if (!l.retiradoPor.isEmpty()) linhaKv(h, "Retirado por", l.retiradoPor);
+        if (!l.retiradoPor.isEmpty()) linhaKv(h, l.ehEntrega() ? "Entregue por" : "Retirado por", l.retiradoPor);
         linhaKv(h, "Modalidade", l.modalidade);
         h.append("</table>");
 

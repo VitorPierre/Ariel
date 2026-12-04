@@ -1046,7 +1046,7 @@ public class TelaPrincipal extends JFrame {
     /** Quem está usando o sistema (para registrar responsáveis). */
     Usuario usuario() { return usuario; }
 
-    /** Retirada/entrega: pergunta QUEM retira (titular ou pessoa autorizada, UC05) e o controller registra. */
+    /** Retirada ou Entrega/Montagem: adapta o diálogo à modalidade escolhida no orçamento. */
     void retirar(Locacao l) {
         try {
             ctrl.validarMovimento(l, Etapa.LOCADO);   // confere as regras antes de perguntar
@@ -1054,13 +1054,64 @@ public class TelaPrincipal extends JFrame {
             avisarRegra(l, e);
             return;
         }
+        if (l.ehEntrega()) {
+            Campo tfResp = new Campo("Ex.: Equipe Ariel / nome do entregador", 13);
+            tfResp.setText("Equipe Ariel (" + usuario.nome() + ")");
+            tfResp.setPreferredSize(new Dimension(340, Tema.ALTURA));
+            Campo tfRecebeu = new Campo("Nome de quem recebeu no local (opcional)", 13);
+            tfRecebeu.setText(l.cliente.nome);
+            tfRecebeu.setPreferredSize(new Dimension(340, Tema.ALTURA));
+
+            JPanel p = new JPanel();
+            p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+            JLabel cab = rotulo(l.codigo() + " · " + l.cliente.nome, Font.BOLD, 14);
+            JLabel mod = rotulo("Modalidade: " + l.rotuloSaida() + "  ·  Hoje: " + FMT_COMPLETA.format(ctrl.hoje()), Font.BOLD, 12);
+            mod.setForeground(Tema.PRIMARIA_ESCURA);
+            JLabel end = rotulo("<html><div style='width:330px'>Endereço: "
+                    + (l.cliente.endereco.isBlank() ? "(não informado)" : l.cliente.endereco) + "</div></html>", Font.PLAIN, 12);
+            end.setForeground(Tema.TEXTO_MEDIO);
+            JLabel lResp = rotulo("Responsável pela entrega (nossa equipe):", Font.PLAIN, 12);
+            JLabel lRec = rotulo("Recebido no local por (opcional):", Font.PLAIN, 12);
+            for (JComponent c : new JComponent[]{cab, mod, end, lResp, tfResp, lRec, tfRecebeu}) {
+                c.setAlignmentX(Component.LEFT_ALIGNMENT);
+            }
+            p.add(cab);
+            p.add(Box.createVerticalStrut(4));
+            p.add(mod);
+            p.add(Box.createVerticalStrut(4));
+            p.add(end);
+            p.add(Box.createVerticalStrut(10));
+            p.add(lResp);
+            p.add(Box.createVerticalStrut(4));
+            p.add(tfResp);
+            p.add(Box.createVerticalStrut(8));
+            p.add(lRec);
+            p.add(Box.createVerticalStrut(4));
+            p.add(tfRecebeu);
+
+            String acao = l.acaoSaida();
+            int r = JOptionPane.showOptionDialog(this, p, acao,
+                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE, null,
+                    new Object[]{acao, "Cancelar"}, acao);
+            if (r != 0) return;
+            String resp = tfResp.getText().trim();
+            String rec = tfRecebeu.getText().trim();
+            String registro = rec.isEmpty() ? resp : resp + " · recebido por " + rec;
+            try {
+                ctrl.registrarRetirada(l, registro);
+            } catch (RegraNegocioException e) {
+                avisarRegra(l, e);
+            }
+            return;
+        }
+
         JComboBox<String> quem = new JComboBox<>(ctrl.pessoasParaRetirar(l).toArray(new String[0]));
         estilizarCombo(quem);
         JPanel p = new JPanel(new GridLayout(0, 1, 0, 6));
         p.add(rotulo(l.codigo() + " · " + l.cliente.nome, Font.BOLD, 13));
         p.add(rotulo("Quem está retirando os itens? (hoje: " + FMT_COMPLETA.format(ctrl.hoje()) + ")", Font.PLAIN, 12));
         p.add(quem);
-        int r = JOptionPane.showOptionDialog(this, p, "Registrar retirada / entrega",
+        int r = JOptionPane.showOptionDialog(this, p, "Registrar retirada",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE, null,
                 new Object[]{"Registrar retirada", "Cancelar"}, "Registrar retirada");
         if (r != 0) return;
@@ -1508,7 +1559,8 @@ public class TelaPrincipal extends JFrame {
         String info() {
             switch (loc.etapa) {
                 case ORCAMENTO: return "Evento: " + FMT_CURTA.format(loc.evento) + " · Total: " + moeda(loc.total());
-                case LOCADO:    return "Retirada: " + FMT_CURTA.format(loc.retirada) + " · Devolução: " + FMT_CURTA.format(loc.devolucao);
+                case LOCADO:    return (loc.ehEntrega() ? "Entrega: " : "Retirada: ") + FMT_CURTA.format(loc.retirada)
+                                        + " · Devolução: " + FMT_CURTA.format(loc.devolucao);
                 default:        return "Devolvido em: " + (loc.devolvidoEm != null ? FMT_CURTA.format(loc.devolvidoEm) : "-");
             }
         }
@@ -1516,7 +1568,8 @@ public class TelaPrincipal extends JFrame {
         String textoBusca() {
             StringBuilder it = new StringBuilder();
             for (Catalogo.Linha l : loc.itens) it.append(' ').append(l.item.nome);
-            return (loc.codigo() + " " + loc.cliente.nome + " " + info() + " " + ctrl.aviso(loc) + it).toLowerCase();
+            String mod = loc.modalidade == null ? "" : " " + loc.modalidade;
+            return (loc.codigo() + " " + loc.cliente.nome + " " + info() + mod + " " + ctrl.aviso(loc) + it).toLowerCase();
         }
 
         void construir() {
@@ -1554,7 +1607,8 @@ public class TelaPrincipal extends JFrame {
             Tema.Selo selo = urg ? Tema.Selo.urgente(aviso) : resolvido ? Tema.Selo.neutro(aviso) : Tema.Selo.normal(aviso);
             selo.setFont(Tema.fonte(Font.BOLD, 11));
             selo.setBorder(new EmptyBorder(3, 8, 3, 8));
-            setToolTipText("<html><b>" + loc.codigo() + " · " + loc.cliente.nome + "</b><br>" + info() + "<br>" + aviso + "</html>");
+            setToolTipText("<html><b>" + loc.codigo() + " · " + loc.cliente.nome + "</b><br>"
+                    + info() + "<br>Modalidade: " + loc.rotuloSaida() + "<br>" + aviso + "</html>");
             JPanel l3 = new JPanel(new BorderLayout()) {
                 @Override public void doLayout() {
                     int maxW = Math.max(0, getWidth());
@@ -1572,6 +1626,17 @@ public class TelaPrincipal extends JFrame {
             add(l1);
             add(Box.createVerticalStrut(4));
             add(l2);
+            if (loc.ehEntrega()) {
+                add(Box.createVerticalStrut(3));
+                JPanel lMod = new JPanel(new BorderLayout());
+                lMod.setOpaque(false);
+                lMod.setAlignmentX(Component.LEFT_ALIGNMENT);
+                JLabel lblMod = rotulo("• " + loc.rotuloSaida(), Font.BOLD, 11);
+                lblMod.setForeground(Tema.PRIMARIA_ESCURA);
+                lMod.add(lblMod, BorderLayout.CENTER);
+                lMod.setMaximumSize(new Dimension(Integer.MAX_VALUE, lblMod.getPreferredSize().height + 2));
+                add(lMod);
+            }
             add(Box.createVerticalStrut(6));
             add(l3);
 

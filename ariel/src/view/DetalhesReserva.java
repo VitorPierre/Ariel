@@ -55,6 +55,11 @@ class DetalhesReserva {
         seloStatus.setFont(Tema.fonte(Font.BOLD, 11));
         badges.add(seloEtapa);
         badges.add(seloStatus);
+        if (l.ehEntrega()) {
+            Tema.Selo seloMod = Tema.Selo.normal(l.rotuloSaida());
+            seloMod.setFont(Tema.fonte(Font.BOLD, 11));
+            badges.add(seloMod);
+        }
 
         JPanel cabEsq = new JPanel();
         cabEsq.setLayout(new BoxLayout(cabEsq, BoxLayout.Y_AXIS));
@@ -127,9 +132,10 @@ class DetalhesReserva {
             dirBtns.add(btnPagar);
         }
         if (l.etapa == Etapa.ORCAMENTO && l.temEntrada() && !l.arquivada) {
+            String rotSaida = l.acaoSaida();
             JButton btnRetirar = pagar == null
-                    ? TelaPrincipal.botaoPrimario("Registrar retirada", 12)
-                    : TelaPrincipal.botaoCinza("Registrar retirada", 12);
+                    ? TelaPrincipal.botaoPrimario(rotSaida, 12)
+                    : TelaPrincipal.botaoCinza(rotSaida, 12);
             btnRetirar.addActionListener(e -> { acaoEscolhida[0] = "Registrar retirada"; dlg.dispose(); });
             dirBtns.add(btnRetirar);
         }
@@ -229,7 +235,10 @@ class DetalhesReserva {
         }
         if (l.retirada != null) {
             String ret = fmtData(l.retirada) + (l.retiradoPor.isEmpty() ? "" : "  ·  por " + l.retiradoPor);
-            kv(h, l.etapa == Etapa.ORCAMENTO ? "Retirada prevista" : "Retirada", ret, cSuave, cTexto);
+            String rot = l.ehEntrega()
+                    ? (l.etapa == Etapa.ORCAMENTO ? "Entrega prevista" : "Entregue em")
+                    : (l.etapa == Etapa.ORCAMENTO ? "Retirada prevista" : "Retirada");
+            kv(h, rot, ret, cSuave, cTexto);
         }
         if (l.devolucao != null) {
             kv(h, "Devolução prevista", fmtData(l.devolucao), cSuave, cTexto);

@@ -321,7 +321,7 @@ final class CalendarioPopup {
             if (l.etapa == Etapa.ORCAMENTO && !l.temEntrada()) {
                 if (l.evento != null) mapa.computeIfAbsent(l.evento, k -> new ArrayList<>()).add("• Orçamento: " + sufixo);
             } else {
-                if (l.retirada != null) mapa.computeIfAbsent(l.retirada, k -> new ArrayList<>()).add("• Retirada: " + sufixo);
+                if (l.retirada != null) mapa.computeIfAbsent(l.retirada, k -> new ArrayList<>()).add("• " + l.rotuloSaida() + ": " + sufixo);
                 if (l.evento != null) mapa.computeIfAbsent(l.evento, k -> new ArrayList<>()).add("• Evento: " + sufixo);
                 if (l.devolucao != null) mapa.computeIfAbsent(l.devolucao, k -> new ArrayList<>()).add("• Devolução: " + sufixo);
             }

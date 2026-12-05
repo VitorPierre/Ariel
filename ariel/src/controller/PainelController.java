@@ -289,6 +289,11 @@ public class PainelController {
     }
 
     private void exigirQuemRetira(Locacao l, String quem) {
+        if (l.ehEntrega()) {
+            if (quem == null || quem.trim().isEmpty())
+                throw new RegraNegocioException("Informe o responsável pela entrega (ex.: equipe Ariel ou motorista).");
+            return;
+        }
         if (quem == null || !pessoasParaRetirar(l).contains(quem))
             throw new RegraNegocioException("Só o titular ou uma pessoa previamente autorizada pode retirar os itens.\n"
                     + "Use \"Autorizar terceiro\" na locação para cadastrar quem vai retirar.");

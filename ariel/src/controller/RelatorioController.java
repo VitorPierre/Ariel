@@ -267,8 +267,9 @@ public class RelatorioController {
             if (l.arquivada) continue;
             if (situacao != null && !situacao.equals("Todas") && !l.etapa.nome.equals(situacao)) continue;
             String sit = l.etapa == Etapa.ORCAMENTO ? (l.temEntrada() ? "Reserva confirmada" : "Orçamento (não reserva)") : l.etapa.nome;
-            if (l.etapa == Etapa.DEVOLVIDO) { add(l2, l.retirada, "Retirada efetiva", l, sit, de, ate); }
-            else add(l2, l.retirada, l.etapa == Etapa.LOCADO ? "Retirada efetiva" : "Retirada prevista", l, sit, de, ate);
+            String acaoSaida = l.ehEntrega() ? "Entrega" : "Retirada";
+            if (l.etapa == Etapa.DEVOLVIDO) { add(l2, l.retirada, acaoSaida + " efetiva", l, sit, de, ate); }
+            else add(l2, l.retirada, l.etapa == Etapa.LOCADO ? acaoSaida + " efetiva" : acaoSaida + " prevista", l, sit, de, ate);
             add(l2, l.evento, "Evento", l, sit, de, ate);
             add(l2, l.etapa == Etapa.DEVOLVIDO ? l.devolvidoEm : l.devolucao,
                     l.etapa == Etapa.DEVOLVIDO ? "Devolução efetiva" : "Devolução prevista", l, sit, de, ate);

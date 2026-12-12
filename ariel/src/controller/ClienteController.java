@@ -92,6 +92,8 @@ public class ClienteController {
         if (vazio(endereco)) throw new ValidacaoException(CAMPO_ENDERECO, "Informe o endereço completo do cliente.");
 
         Cliente c = existente != null ? existente : new Cliente();
+        String cpfAntes = c.cpf, nomeAntes = c.nome, rgAntes = c.rg, instaAntes = c.instagram,
+                whatsAntes = c.whatsapp, endAntes = c.endereco, obsAntes = c.observacoes;
         c.cpf = cpf.trim();
         c.nome = nome.trim();
         c.rg = texto(rg);
@@ -99,7 +101,15 @@ public class ClienteController {
         c.whatsapp = texto(whatsapp);
         c.endereco = endereco.trim();
         c.observacoes = texto(observacoes);
-        painel.clienteDAO().salvar(c);
+        try {
+            painel.clienteDAO().salvar(c);
+        } catch (RuntimeException e) {
+            if (existente != null) {
+                c.cpf = cpfAntes; c.nome = nomeAntes; c.rg = rgAntes; c.instagram = instaAntes;
+                c.whatsapp = whatsAntes; c.endereco = endAntes; c.observacoes = obsAntes;
+            }
+            throw e;
+        }
         if (existente == null && !painel.clientes.contains(c)) painel.clientes.add(c);
         painel.notificar();
         return c;

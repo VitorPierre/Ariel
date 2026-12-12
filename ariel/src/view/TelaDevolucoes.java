@@ -303,7 +303,7 @@ public class TelaDevolucoes extends JPanel {
             sb.append("\nPago: ").append(TelaPrincipal.moeda(l.pagoCobrancas()));
             sb.append("\nPendente: ").append(TelaPrincipal.moeda(l.saldoCobrancas()));
             lblEstado.setText(l.finalizada() ? "Finalizada" : "Devolvida · com pendências");
-            btnQuitar.setEnabled(PainelController.podeRegistrarPagamento(app.usuario()) && ctrl.rotuloPagamento(l) != null);   // UC07
+            btnQuitar.setEnabled(PainelController.podeRegistrarPagamento(usuario) && ctrl.rotuloPagamento(l) != null);   // UC07
         }
         resumo.setText(sb.toString());
         resumo.setCaretPosition(0);

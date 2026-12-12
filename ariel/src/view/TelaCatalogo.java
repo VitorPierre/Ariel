@@ -167,17 +167,31 @@ public class TelaCatalogo extends JPanel {
     private static String situacao(boolean ativo) { return ativo ? "Ativo" : "Inativo"; }
 
     private static JPanel coluna(JComponent... itens) {
-        JPanel p = new JPanel();
+        TelaClientes.PainelRolavel p = new TelaClientes.PainelRolavel();
         p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
         p.setOpaque(false);
         for (JComponent c : itens) {
             c.setAlignmentX(Component.LEFT_ALIGNMENT);
-            boolean dinamico = c.getLayout() instanceof Ui.WrapLayout || c instanceof JLabel;
+            boolean dinamico = c.getLayout() instanceof Ui.WrapLayout || c instanceof JLabel || c instanceof JTextArea;
             if (!dinamico) c.setMaximumSize(new Dimension(Integer.MAX_VALUE, Math.max(c.getPreferredSize().height, 20)));
             p.add(c);
             p.add(Box.createVerticalStrut(8));
         }
         return p;
+    }
+
+    /** Área de feedback (erro/sucesso) com quebra automática dentro da largura da coluna (nunca estoura o formulário). */
+    private static JTextArea criarMensagem() {
+        JTextArea a = new JTextArea(" ");
+        a.setEditable(false);
+        a.setFocusable(false);
+        a.setOpaque(false);
+        a.setLineWrap(true);
+        a.setWrapStyleWord(true);
+        a.setFont(Tema.fonte(Font.BOLD, 12));
+        a.setForeground(Tema.TEXTO);
+        a.setBorder(null);
+        return a;
     }
 
     private static JPanel linhaDupla(JComponent a, JComponent b) {
@@ -288,7 +302,21 @@ public class TelaCatalogo extends JPanel {
         return sp;
     }
 
-    private static void texto(JLabel l, String t) { l.setText("<html>" + t.replace("\n", "<br>") + "</html>"); }
+    private static void mostrarMensagem(JTextArea l, String t, boolean erro) {
+        l.setForeground(erro ? Tema.ERRO : Tema.SUCESSO);
+        l.setText(t == null || t.isEmpty() ? " " : t);
+        Container pai = l.getParent();
+        if (pai != null) { pai.revalidate(); pai.repaint(); }
+    }
+
+    private static void limparMensagem(JTextArea l) {
+        if (!" ".equals(l.getText())) {
+            l.setForeground(Tema.TEXTO);
+            l.setText(" ");
+            Container pai = l.getParent();
+            if (pai != null) { pai.revalidate(); pai.repaint(); }
+        }
+    }
 
     private static JPanel botoesForm(JButton... bs) {
         JPanel p = new JPanel(new Ui.WrapLayout(FlowLayout.LEFT, 8, 6));
@@ -333,7 +361,8 @@ public class TelaCatalogo extends JPanel {
         final TelaPrincipal.Campo tfNome = campo("Nome"), tfCor = campo("Cor / material / personagem"),
                 tfPreco = campo("Valor de locação (R$)"), tfTotal = campo("Quantidade total"), tfIndisp = campo("Quantidade indisponível");
         final JComboBox<Catalogo.Categoria> cbCategoria = new JComboBox<>();
-        final JLabel info = TelaPrincipal.rotulo(" ", Font.PLAIN, 11), msg = TelaPrincipal.rotulo(" ", Font.BOLD, 12);
+        final JLabel info = TelaPrincipal.rotulo(" ", Font.PLAIN, 11);
+        final JTextArea msg = criarMensagem();
         final JButton salvar = Ui.botaoPreto("Salvar", 13), inativar = TelaPrincipal.botaoCinza("Inativar", 13);
         Catalogo.Item sel;
         boolean carregando;
@@ -379,6 +408,11 @@ public class TelaCatalogo extends JPanel {
             cbCategoria.setPreferredSize(new Dimension(100, Tema.ALTURA));
             salvar.addActionListener(e -> salvar());
             inativar.addActionListener(e -> alternar());
+            Runnable limparAoEditar = () -> { if (!carregando) limparMensagem(msg); };
+            for (TelaPrincipal.Campo c : new TelaPrincipal.Campo[]{tfNome, tfCor, tfPreco, tfTotal, tfIndisp}) {
+                c.getDocument().addDocumentListener(Ui.ouvinte(limparAoEditar));
+            }
+            cbCategoria.addActionListener(e -> limparAoEditar.run());
             JPanel form = coluna(Ui.bloco("Nome", tfNome), Ui.bloco("Cor / Material / Personagem", tfCor),
                     linhaDupla(Ui.bloco("Valor (R$)", tfPreco), Ui.bloco("Categoria", cbCategoria)),
                     linhaDupla(Ui.bloco("Estoque total", tfTotal), Ui.bloco("Indisponíveis", tfIndisp)),
@@ -445,30 +479,34 @@ public class TelaCatalogo extends JPanel {
         void novo() {
             if (alterado() && !descartarAlteracoes(this)) return;
             carregando = true;
-            tabela.clearSelection();
-            carregando = false;
+            try { tabela.clearSelection(); } finally { carregando = false; }
             preencher(null);
             tfNome.requestFocusInWindow();
         }
 
         void preencher(Catalogo.Item p) {
-            sel = p;
-            categoriasAtivas();
-            msg.setText(" ");
-            if (p == null) {
-                tfNome.setText(""); tfCor.setText(""); tfPreco.setText(""); tfTotal.setText(""); tfIndisp.setText("0");
-                if (cbCategoria.getItemCount() > 0) cbCategoria.setSelectedIndex(0);
-                info.setText(" ");
-                inativar.setVisible(false);
-                atualizarBarraBotoes(inativar);
-            } else {
-                tfNome.setText(p.nome); tfCor.setText(p.cor); tfPreco.setText(Ui.numero(p.preco));
-                tfTotal.setText(String.valueOf(p.estoque)); tfIndisp.setText(String.valueOf(p.indisponivel));
-                cbCategoria.setSelectedItem(p.categoria);
-                info.setText("Livres hoje: " + cat.disponivelHoje(p) + " · utilizáveis: " + p.estoqueUtil());
-                rotuloBotoes(p);
+            carregando = true;
+            try {
+                sel = p;
+                categoriasAtivas();
+                limparMensagem(msg);
+                if (p == null) {
+                    tfNome.setText(""); tfCor.setText(""); tfPreco.setText(""); tfTotal.setText(""); tfIndisp.setText("0");
+                    if (cbCategoria.getItemCount() > 0) cbCategoria.setSelectedIndex(0);
+                    info.setText(" ");
+                    inativar.setVisible(false);
+                    atualizarBarraBotoes(inativar);
+                } else {
+                    tfNome.setText(p.nome); tfCor.setText(p.cor); tfPreco.setText(Ui.numero(p.preco));
+                    tfTotal.setText(String.valueOf(p.estoque)); tfIndisp.setText(String.valueOf(p.indisponivel));
+                    cbCategoria.setSelectedItem(p.categoria);
+                    info.setText("Livres hoje: " + cat.disponivelHoje(p) + " · utilizáveis: " + p.estoqueUtil());
+                    rotuloBotoes(p);
+                }
+                retrato = estadoForm();
+            } finally {
+                carregando = false;
             }
-            retrato = estadoForm();
         }
 
         void rotuloBotoes(Catalogo.Item p) {
@@ -480,32 +518,41 @@ public class TelaCatalogo extends JPanel {
         void salvar() {
             try {
                 boolean novo = sel == null;
+                int total = inteiro(tfTotal.getText());
+                int indisp = tfIndisp.getText().trim().isEmpty() ? 0 : inteiro(tfIndisp.getText());
                 Catalogo.Item p = cat.salvarProduto(sel, tfNome.getText(), tfCor.getText(), (Catalogo.Categoria) cbCategoria.getSelectedItem(),
-                        TelaPrincipal.lerValor(tfPreco.getText()), inteiro(tfTotal.getText()), inteiro(tfIndisp.getText()));
+                        TelaPrincipal.lerValor(tfPreco.getText()), total, indisp);
                 recarregar(busca.getText().trim().toLowerCase());
                 int i = modelo.dados.indexOf(p);
-                if (i >= 0) { carregando = true; tabela.setRowSelectionInterval(i, i); carregando = false; }
+                if (i >= 0) {
+                    carregando = true;
+                    try { tabela.setRowSelectionInterval(i, i); } finally { carregando = false; }
+                }
                 preencher(p);
-                texto(msg, novo ? Mensagens.MSG001 : Mensagens.MSG004);
-            } catch (RegraNegocioException e) {
-                texto(msg, e.getMessage());
+                mostrarMensagem(msg, novo ? Mensagens.MSG001 : Mensagens.MSG004, false);
+            } catch (RegraNegocioException | dao.RepositorioException e) {
+                mostrarMensagem(msg, e.getMessage(), true);
             }
         }
 
         void alternar() {
             if (sel == null) return;
-            if (sel.ativo) {                                         // UC08 FA02: excluir ou desativar
-                if (!confirmarExclusao(this, sel.nome, cat.temVinculos(sel))) return;
-                String m = cat.excluirOuDesativar(sel);
-                Catalogo.Item antes = sel;
-                recarregar(busca.getText().trim().toLowerCase());
-                preencher(Catalogo.ITENS.contains(antes) ? antes : null);
-                texto(msg, m);
-                return;
+            try {
+                if (sel.ativo) {                                         // UC08 FA02: excluir ou desativar
+                    if (!confirmarExclusao(this, sel.nome, cat.temVinculos(sel))) return;
+                    String m = cat.excluirOuDesativar(sel);
+                    Catalogo.Item antes = sel;
+                    recarregar(busca.getText().trim().toLowerCase());
+                    preencher(Catalogo.ITENS.contains(antes) ? antes : null);
+                    mostrarMensagem(msg, m, false);
+                    return;
+                }
+                cat.alternarAtivo(sel);
+                preencher(sel);
+                mostrarMensagem(msg, "Produto reativado. (Indisponibilidade por dano não muda sozinha.)", false);
+            } catch (RegraNegocioException | dao.RepositorioException e) {
+                mostrarMensagem(msg, e.getMessage(), true);
             }
-            cat.alternarAtivo(sel);
-            preencher(sel);
-            texto(msg, "Produto reativado. (Indisponibilidade por dano não muda sozinha.)");
         }
     }
 
@@ -569,7 +616,7 @@ public class TelaCatalogo extends JPanel {
             public Object getValueAt(int r, int c) { Catalogo.Item p = compLista.get(r); return c == 0 ? p.nome : comp.get(p); }
         };
         final JTable tabelaComp = new JTable(modeloComp);
-        final JLabel msg = TelaPrincipal.rotulo(" ", Font.BOLD, 12);
+        final JTextArea msg = criarMensagem();
         final JButton salvar = Ui.botaoPreto("Salvar", 13), inativar = TelaPrincipal.botaoCinza("Inativar", 13);
         Catalogo.Item sel;
         boolean carregando;
@@ -642,6 +689,11 @@ public class TelaCatalogo extends JPanel {
             linhaAdd.add(dirAdd, BorderLayout.EAST);
             salvar.addActionListener(e -> salvar());
             inativar.addActionListener(e -> alternar());
+            Runnable limparAoEditar = () -> { if (!carregando) limparMensagem(msg); };
+            for (TelaPrincipal.Campo c : new TelaPrincipal.Campo[]{tfNome, tfDesc, tfPreco, tfQtd}) {
+                c.getDocument().addDocumentListener(Ui.ouvinte(limparAoEditar));
+            }
+            cbTema.addActionListener(e -> limparAoEditar.run());
             JPanel form = coluna(Ui.bloco("Nome", tfNome), Ui.bloco("Descrição", tfDesc),
                     linhaDupla(Ui.bloco("Tema", cbTema), Ui.bloco("Preço (R$)", tfPreco)),
                     TelaPrincipal.rotulo("Composição (produtos e quantidades)", Font.BOLD, 11), spc, linhaAdd,
@@ -693,44 +745,48 @@ public class TelaCatalogo extends JPanel {
         void novo() {
             if (alterado() && !descartarAlteracoes(this)) return;
             carregando = true;
-            tabela.clearSelection();
-            carregando = false;
+            try { tabela.clearSelection(); } finally { carregando = false; }
             preencher(null);
             tfNome.requestFocusInWindow();
         }
 
         void preencher(Catalogo.Item p) {
-            sel = p;
-            opcoes();
-            msg.setText(" ");
-            comp.clear();
-            compLista.clear();
-            tfQtd.setText("1");
-            if (p == null) {
-                tfNome.setText(""); tfDesc.setText(""); tfPreco.setText("");
-                cbTema.setSelectedItem(SEM_TEMA);
-                inativar.setVisible(false);
-            } else {
-                tfNome.setText(p.nome); tfDesc.setText(p.descricao); tfPreco.setText(Ui.numero(p.preco));
-                cbTema.setSelectedItem(p.tema == null ? SEM_TEMA : p.tema);
-                comp.putAll(p.componentes);
-                compLista.addAll(p.componentes.keySet());
-                inativar.setVisible(true);
-                inativar.setText(p.ativo ? "Excluir" : "Reativar");
+            carregando = true;
+            try {
+                sel = p;
+                opcoes();
+                limparMensagem(msg);
+                comp.clear();
+                compLista.clear();
+                tfQtd.setText("1");
+                if (p == null) {
+                    tfNome.setText(""); tfDesc.setText(""); tfPreco.setText("");
+                    cbTema.setSelectedItem(SEM_TEMA);
+                    inativar.setVisible(false);
+                } else {
+                    tfNome.setText(p.nome); tfDesc.setText(p.descricao); tfPreco.setText(Ui.numero(p.preco));
+                    cbTema.setSelectedItem(p.tema == null ? SEM_TEMA : p.tema);
+                    comp.putAll(p.componentes);
+                    compLista.addAll(p.componentes.keySet());
+                    inativar.setVisible(true);
+                    inativar.setText(p.ativo ? "Excluir" : "Reativar");
+                }
+                atualizarBarraBotoes(inativar);
+                modeloComp.fireTableDataChanged();
+                retrato = estadoForm();
+            } finally {
+                carregando = false;
             }
-            atualizarBarraBotoes(inativar);
-            modeloComp.fireTableDataChanged();
-            retrato = estadoForm();
         }
 
         void adicionarComp() {
             Catalogo.Item p = (Catalogo.Item) cbProduto.getSelectedItem();
             int q = inteiro(tfQtd.getText());
-            if (p == null || q <= 0) { texto(msg, Mensagens.MSG011); return; }
+            if (p == null || q <= 0) { mostrarMensagem(msg, Mensagens.MSG011, true); return; }
             if (!comp.containsKey(p)) compLista.add(p);
             comp.merge(p, q, Integer::sum);
             modeloComp.fireTableDataChanged();
-            msg.setText(" ");
+            limparMensagem(msg);
         }
 
         void salvar() {
@@ -741,28 +797,35 @@ public class TelaCatalogo extends JPanel {
                         TelaPrincipal.lerValor(tfPreco.getText()), new LinkedHashMap<>(comp));
                 recarregar(busca.getText().trim().toLowerCase());
                 int i = modelo.dados.indexOf(p);
-                if (i >= 0) { carregando = true; tabela.setRowSelectionInterval(i, i); carregando = false; }
+                if (i >= 0) {
+                    carregando = true;
+                    try { tabela.setRowSelectionInterval(i, i); } finally { carregando = false; }
+                }
                 preencher(p);
-                texto(msg, novo ? Mensagens.MSG001 : Mensagens.MSG004);
-            } catch (RegraNegocioException e) {
-                texto(msg, e.getMessage());
+                mostrarMensagem(msg, novo ? Mensagens.MSG001 : Mensagens.MSG004, false);
+            } catch (RegraNegocioException | dao.RepositorioException e) {
+                mostrarMensagem(msg, e.getMessage(), true);
             }
         }
 
         void alternar() {
             if (sel == null) return;
-            if (sel.ativo) {                                         // UC12: excluir ou desativar
-                if (!confirmarExclusao(this, sel.nome, cat.temVinculos(sel))) return;
-                String m = cat.excluirOuDesativar(sel);
-                Catalogo.Item antes = sel;
-                recarregar(busca.getText().trim().toLowerCase());
-                preencher(Catalogo.ITENS.contains(antes) ? antes : null);
-                texto(msg, m);
-                return;
+            try {
+                if (sel.ativo) {                                         // UC12: excluir ou desativar
+                    if (!confirmarExclusao(this, sel.nome, cat.temVinculos(sel))) return;
+                    String m = cat.excluirOuDesativar(sel);
+                    Catalogo.Item antes = sel;
+                    recarregar(busca.getText().trim().toLowerCase());
+                    preencher(Catalogo.ITENS.contains(antes) ? antes : null);
+                    mostrarMensagem(msg, m, false);
+                    return;
+                }
+                cat.alternarAtivo(sel);
+                preencher(sel);
+                mostrarMensagem(msg, "Pacote reativado.", false);
+            } catch (RegraNegocioException | dao.RepositorioException e) {
+                mostrarMensagem(msg, e.getMessage(), true);
             }
-            cat.alternarAtivo(sel);
-            preencher(sel);
-            texto(msg, "Pacote reativado.");
         }
     }
 
@@ -786,7 +849,7 @@ public class TelaCatalogo extends JPanel {
         final JTable tabela;
         final JLabel lblResumo = TelaPrincipal.rotulo(" ", Font.PLAIN, 12);
         final TelaPrincipal.Campo tfNome, tfDesc, tfValor;
-        final JLabel msg = TelaPrincipal.rotulo(" ", Font.BOLD, 12);
+        final JTextArea msg = criarMensagem();
         final JButton salvar = Ui.botaoPreto("Salvar", 13), inativar = TelaPrincipal.botaoCinza("Inativar", 13),
                 novo = TelaPrincipal.botaoSuave("+ Novo", 13);
         Object sel;
@@ -839,6 +902,10 @@ public class TelaCatalogo extends JPanel {
             novo.addActionListener(e -> novo());
             salvar.addActionListener(e -> salvar());
             inativar.addActionListener(e -> alternar());
+            Runnable limparAoEditar = () -> { if (!carregando) limparMensagem(msg); };
+            for (TelaPrincipal.Campo c : new TelaPrincipal.Campo[]{tfNome, tfDesc, tfValor}) {
+                c.getDocument().addDocumentListener(Ui.ouvinte(limparAoEditar));
+            }
 
             List<JComponent> form = new ArrayList<>();
             form.add(Ui.bloco(rotulo, tfNome));
@@ -895,23 +962,27 @@ public class TelaCatalogo extends JPanel {
         void novo() {
             if (alterado() && !descartarAlteracoes(this)) return;
             carregando = true;
-            tabela.clearSelection();
-            carregando = false;
+            try { tabela.clearSelection(); } finally { carregando = false; }
             preencher(null);
             tfNome.requestFocusInWindow();
         }
 
         void preencher(Object o) {
-            sel = o;
-            msg.setText(" ");
-            if (o == null) { tfNome.setText(""); tfDesc.setText(""); tfValor.setText(""); inativar.setVisible(false); }
-            else {
-                tfNome.setText(cad.nome(o)); tfDesc.setText(cad.descricao(o)); tfValor.setText(Ui.numero(cad.valor(o)));
-                inativar.setVisible(true);
-                inativar.setText(cad.ativo(o) ? "Excluir" : "Reativar");
+            carregando = true;
+            try {
+                sel = o;
+                limparMensagem(msg);
+                if (o == null) { tfNome.setText(""); tfDesc.setText(""); tfValor.setText(""); inativar.setVisible(false); }
+                else {
+                    tfNome.setText(cad.nome(o)); tfDesc.setText(cad.descricao(o)); tfValor.setText(Ui.numero(cad.valor(o)));
+                    inativar.setVisible(true);
+                    inativar.setText(cad.ativo(o) ? "Excluir" : "Reativar");
+                }
+                atualizarBarraBotoes(inativar);
+                retrato = estadoForm();
+            } finally {
+                carregando = false;
             }
-            atualizarBarraBotoes(inativar);
-            retrato = estadoForm();
         }
 
         void salvar() {
@@ -922,28 +993,35 @@ public class TelaCatalogo extends JPanel {
                 Object o = cad.salvar(sel, tfNome.getText(), tfDesc.getText(), v);
                 recarregar(busca.getText().trim().toLowerCase());
                 int i = dados.indexOf(o);
-                if (i >= 0) { carregando = true; tabela.setRowSelectionInterval(i, i); carregando = false; }
+                if (i >= 0) {
+                    carregando = true;
+                    try { tabela.setRowSelectionInterval(i, i); } finally { carregando = false; }
+                }
                 preencher(o);
-                texto(msg, ehNovo ? Mensagens.MSG001 : Mensagens.MSG004);
-            } catch (RegraNegocioException e) {
-                texto(msg, e.getMessage());
+                mostrarMensagem(msg, ehNovo ? Mensagens.MSG001 : Mensagens.MSG004, false);
+            } catch (RegraNegocioException | dao.RepositorioException e) {
+                mostrarMensagem(msg, e.getMessage(), true);
             }
         }
 
         void alternar() {
             if (sel == null) return;
-            if (cad.ativo(sel)) {                                    // UC06/UC09/UC10 FA02: excluir ou desativar
-                if (!confirmarExclusao(this, cad.nome(sel), cat.temVinculos(sel))) return;
-                String m = cat.excluirOuDesativar(sel);
-                Object antes = sel;
-                recarregar(busca.getText().trim().toLowerCase());
-                preencher(cad.lista().contains(antes) ? antes : null);
-                texto(msg, m);
-                return;
+            try {
+                if (cad.ativo(sel)) {                                    // UC06/UC09/UC10 FA02: excluir ou desativar
+                    if (!confirmarExclusao(this, cad.nome(sel), cat.temVinculos(sel))) return;
+                    String m = cat.excluirOuDesativar(sel);
+                    Object antes = sel;
+                    recarregar(busca.getText().trim().toLowerCase());
+                    preencher(cad.lista().contains(antes) ? antes : null);
+                    mostrarMensagem(msg, m, false);
+                    return;
+                }
+                cat.alternarAtivo(sel);
+                preencher(sel);
+                mostrarMensagem(msg, "Cadastro reativado.", false);
+            } catch (RegraNegocioException | dao.RepositorioException e) {
+                mostrarMensagem(msg, e.getMessage(), true);
             }
-            cat.alternarAtivo(sel);
-            preencher(sel);
-            texto(msg, "Cadastro reativado.");
         }
     }
 }

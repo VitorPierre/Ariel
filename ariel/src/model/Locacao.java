@@ -122,6 +122,21 @@ public class Locacao {
 
     public boolean temOcorrencia() { return !ocorrencias.isEmpty(); }
 
+    /** A empresa realiza a entrega no local do evento ("Entrega" ou "Entrega + montagem"). */
+    public boolean ehEntrega() { return modalidade != null && modalidade.toLowerCase().startsWith("entrega"); }
+
+    /** Inclui montagem da decoração pela equipe ("Entrega + montagem"). */
+    public boolean temMontagem() { return modalidade != null && modalidade.toLowerCase().contains("montagem"); }
+
+    /** Rótulo curto da saída dos itens ("Retirada", "Entrega" ou "Entrega + montagem"). */
+    public String rotuloSaida() { return temMontagem() ? "Entrega + montagem" : (ehEntrega() ? "Entrega" : "Retirada"); }
+
+    /** Texto do botão/diálogo para registrar a saída dos itens conforme a modalidade. */
+    public String acaoSaida() {
+        if (temMontagem()) return "Registrar entrega e montagem";
+        return ehEntrega() ? "Registrar entrega" : "Registrar retirada";
+    }
+
     /** Finalizada = devolvida, conferida e sem valores pendentes (UC05 FA05). */
     public boolean finalizada() { return etapa == Etapa.DEVOLVIDO && !temSaldo(); }
 }

@@ -289,6 +289,11 @@ public class PainelController {
     }
 
     private void exigirQuemRetira(Locacao l, String quem) {
+        if (l.ehEntrega()) {
+            if (quem == null || quem.trim().isEmpty())
+                throw new RegraNegocioException("Informe o responsável pela entrega (ex.: equipe Ariel ou motorista).");
+            return;
+        }
         if (quem == null || !pessoasParaRetirar(l).contains(quem))
             throw new RegraNegocioException("Só o titular ou uma pessoa previamente autorizada pode retirar os itens.\n"
                     + "Use \"Autorizar terceiro\" na locação para cadastrar quem vai retirar.");
@@ -753,7 +758,7 @@ public class PainelController {
 
     /** Dias de atraso na devolução (0 se no prazo). É só um FATO: o sistema não calcula multa. */
     public long diasAtraso(Locacao l) {
-        return Math.max(0, ChronoUnit.DAYS.between(l.devolucao, hoje));
+        return l == null || l.devolucao == null ? 0 : Math.max(0, ChronoUnit.DAYS.between(l.devolucao, hoje));
     }
 
     /**
@@ -819,7 +824,7 @@ public class PainelController {
                             + (c.observacao == null || c.observacao.isBlank() ? "" : " — " + c.observacao.trim()),
                     c.valorCobrado, hoje, por));
             if (perdido) { c.produto.estoque = Math.max(0, c.produto.estoque - c.qtdAfetada); catalogoDAO.salvarItem(c.produto); }    // perda definitiva
-            else if (c.indisponibilizar) { c.produto.indisponivel += c.qtdAfetada; catalogoDAO.salvarItem(c.produto); }               // dano: decisão manual
+            else if (c.indisponibilizar) { c.produto.indisponivel = Math.min(c.produto.estoque, c.produto.indisponivel + c.qtdAfetada); catalogoDAO.salvarItem(c.produto); } // dano: decisão manual
         }
         if (parcial) {                                                // UC16 FA02: só registra o que voltou
             l.devolucoesParciais.add(java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu").format(hoje)

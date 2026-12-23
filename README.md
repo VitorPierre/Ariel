@@ -125,4 +125,8 @@ O visual (rosa e branco) segue o [DESIGN.md](ariel/DESIGN.md). Toda cor, fonte e
 
 **Vitor Pierre** · [@VitorPierre](https://github.com/VitorPierre)
 
+**Romario Elias** · [@RomarioGit](https://github.com/RomarioGit))
+
+
+
 
